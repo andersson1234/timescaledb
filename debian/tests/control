@@ -1,0 +1,10 @@
+Depends:
+ build-essential,
+ cmake,
+ libipc-run-perl,
+ make,
+ postgresql-server-dev-all,
+ tzdata-legacy,
+ @,
+Tests: installcheck
+Restrictions: allow-stderr

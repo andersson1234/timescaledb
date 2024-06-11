@@ -1,0 +1,9 @@
+timescaledb (2.15.2+dfsg-1) unstable; urgency=medium
+
+  * Initial release.
+  * Remove tsl-licensed files.
+  * Disable telemetry.
+  * Fix histogram test on arm64.
+  * Restrict to little-endian 64-bit architectures.
+
+ -- Christoph Berg <myon@debian.org>  Tue, 11 Jun 2024 08:16:22 +0000

@@ -1,0 +1,4 @@
+# remove foo-16.sql
+test/sql/*-*.sql
+test-*/
+.git/hooks/commit-msg
