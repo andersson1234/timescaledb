@@ -6,13 +6,13 @@
 #pragma once
 
 #include <postgres.h>
-#include <nodes/pg_list.h>
 #include <nodes/parsenodes.h>
 #include <nodes/pathnodes.h>
+#include <nodes/pg_list.h>
 
 #include "export.h"
-#include "hypertable.h"
 #include "guc.h"
+#include "hypertable.h"
 
 /*
  * Constraints created during planning to improve chunk exclusion
@@ -96,7 +96,8 @@ bool ts_plan_process_partialize_agg(PlannerInfo *root, RelOptInfo *output_rel);
 
 extern void ts_plan_add_hashagg(PlannerInfo *root, RelOptInfo *input_rel, RelOptInfo *output_rel);
 extern void ts_preprocess_first_last_aggregates(PlannerInfo *root, List *tlist);
-extern void ts_plan_expand_hypertable_chunks(Hypertable *ht, PlannerInfo *root, RelOptInfo *rel);
+extern void ts_plan_expand_hypertable_chunks(Hypertable *ht, PlannerInfo *root, RelOptInfo *rel,
+											 bool include_osm);
 extern void ts_plan_expand_timebucket_annotate(PlannerInfo *root, RelOptInfo *rel);
 extern Expr *ts_transform_time_bucket_comparison(Expr *);
 extern Node *ts_constify_now(PlannerInfo *root, List *rtable, Node *node);

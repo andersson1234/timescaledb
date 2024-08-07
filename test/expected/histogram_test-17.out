@@ -123,5 +123,9 @@ INSERT INTO weather VALUES
 -- This will currently generate an error on PG15 and prior versions
 \set ON_ERROR_STOP 0
 SELECT histogram(temperature, -1.79769e+308, 1.79769e+308,10) FROM weather GROUP BY city;
-ERROR:  index -2147483648 from "width_bucket" out of range
+         histogram         
+---------------------------
+ {0,0,0,0,0,0,8,0,0,0,0,0}
+(1 row)
+
 \set ON_ERROR_STOP 1

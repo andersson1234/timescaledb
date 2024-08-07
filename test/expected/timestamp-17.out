@@ -161,7 +161,11 @@ SELECT _timescaledb_functions.to_unix_microseconds('2017-02-07 15:09:36.236538+0
 -- For timestamps, BIGINT MAX represents +Infinity and BIGINT MIN
 -- -Infinity. We keep this notion for UNIX epoch time:
 SELECT _timescaledb_functions.to_unix_microseconds('+infinity');
-ERROR:  invalid input syntax for type timestamp with time zone: "+infinity" at character 52
+ to_unix_microseconds 
+----------------------
+  9223372036854775807
+(1 row)
+
 SELECT _timescaledb_functions.to_timestamp(9223372036854775807);
  to_timestamp 
 --------------

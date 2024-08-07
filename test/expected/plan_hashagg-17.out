@@ -302,7 +302,7 @@ ORDER BY MetricMinuteTs DESC, metric.id;
    ->  Sort
          Sort Key: (time_bucket('3600'::bigint, regular.time_int, '10'::bigint)) DESC, metric.id
          ->  Nested Loop
-               Join Filter: (regular.metricid = metric.id)
+               Join Filter: (metric.id = regular.metricid)
                ->  Seq Scan on regular
                      Filter: (("time" >= 'Thu Jan 04 00:00:00 2001'::timestamp without time zone) AND ("time" <= 'Fri Jan 05 01:00:00 2001'::timestamp without time zone))
                ->  Seq Scan on metric
@@ -326,5 +326,5 @@ ORDER BY MetricMinuteTs DESC;
 (7 rows)
 
 \set ECHO none
-psql:include/plan_hashagg_query.sql:60: ERROR:  timestamp units "invalid" not recognized
-psql:include/plan_hashagg_query.sql:60: ERROR:  timestamp units "invalid" not recognized
+psql:include/plan_hashagg_query.sql:60: ERROR:  unit "invalid" not recognized for type timestamp without time zone
+psql:include/plan_hashagg_query.sql:60: ERROR:  unit "invalid" not recognized for type timestamp without time zone

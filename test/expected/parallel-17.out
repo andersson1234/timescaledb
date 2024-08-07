@@ -95,8 +95,8 @@ WHERE length(version()) > 0
 GROUP BY sec
 ORDER BY sec
 LIMIT 5;
-                                   QUERY PLAN                                   
---------------------------------------------------------------------------------
+                                      QUERY PLAN                                      
+--------------------------------------------------------------------------------------
  Gather
    Workers Planned: 1
    Single Copy: true
@@ -106,16 +106,17 @@ LIMIT 5;
                ->  HashAggregate
                      Group Key: time_bucket('@ 1 sec'::interval, test.ts)
                      ->  Result
-                           One-Time Filter: (length(version()) > 0)
-                           ->  Custom Scan (ChunkAppend) on test
-                                 Chunks excluded during startup: 0
-                                 ->  Result
-                                       One-Time Filter: (length(version()) > 0)
-                                       ->  Seq Scan on _hyper_1_1_chunk
-                                 ->  Result
-                                       One-Time Filter: (length(version()) > 0)
-                                       ->  Seq Scan on _hyper_1_2_chunk
-(18 rows)
+                           ->  Result
+                                 One-Time Filter: (length(version()) > 0)
+                                 ->  Custom Scan (ChunkAppend) on test
+                                       Chunks excluded during startup: 0
+                                       ->  Result
+                                             One-Time Filter: (length(version()) > 0)
+                                             ->  Seq Scan on _hyper_1_1_chunk
+                                       ->  Result
+                                             One-Time Filter: (length(version()) > 0)
+                                             ->  Seq Scan on _hyper_1_2_chunk
+(19 rows)
 
 SELECT time_bucket('1 second', ts) sec, last(i, j)
 FROM "test"
@@ -291,8 +292,9 @@ SET enable_indexscan = OFF;
 :PREFIX SELECT * FROM (SELECT * FROM "test" WHERE length(version()) > 0 ORDER BY I LIMIT 10) AS t1 LEFT JOIN (SELECT * FROM "test" WHERE i < 500000 ORDER BY I LIMIT 10) AS t2 ON (t1.i = t2.i) ORDER BY t1.i, t2.i;
                                           QUERY PLAN                                          
 ----------------------------------------------------------------------------------------------
- Sort
+ Incremental Sort
    Sort Key: test.i, _hyper_1_1_chunk_1.i
+   Presorted Key: test.i
    ->  Merge Left Join
          Merge Cond: (test.i = _hyper_1_1_chunk_1.i)
          ->  Limit
@@ -318,7 +320,7 @@ SET enable_indexscan = OFF;
                                  Sort Key: _hyper_1_1_chunk_1.i
                                  ->  Parallel Seq Scan on _hyper_1_1_chunk _hyper_1_1_chunk_1
                                        Filter: (i < 500000)
-(27 rows)
+(28 rows)
 
 SELECT * FROM (SELECT * FROM "test" WHERE length(version()) > 0 ORDER BY I LIMIT 10) AS t1 LEFT JOIN (SELECT * FROM "test" WHERE i < 500000 ORDER BY I LIMIT 10) AS t2 ON (t1.i = t2.i) ORDER BY t1.i, t2.i;
  i  |  j   |             ts              | i  |  j   |             ts              

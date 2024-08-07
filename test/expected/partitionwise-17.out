@@ -895,9 +895,8 @@ LIMIT 10;
    Output: _hyper_3_8_chunk.device, (avg(_hyper_3_8_chunk.temp))
    ->  GroupAggregate
          Output: _hyper_3_8_chunk.device, avg(_hyper_3_8_chunk.temp)
-         Group Key: _hyper_3_8_chunk.device
          ->  Index Scan using _hyper_3_8_chunk_hyper_timepart_device_expr_idx on _timescaledb_internal._hyper_3_8_chunk
                Output: _hyper_3_8_chunk.device, _hyper_3_8_chunk.temp
                Index Cond: (_hyper_3_8_chunk.device = 1)
-(8 rows)
+(7 rows)
 

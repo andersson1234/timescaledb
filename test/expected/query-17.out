@@ -202,17 +202,18 @@ WHERE time < to_timestamp(900)
 GROUP BY t
 ORDER BY t DESC
 LIMIT 2;
-                                             QUERY PLAN                                              
------------------------------------------------------------------------------------------------------
+                                                QUERY PLAN                                                 
+-----------------------------------------------------------------------------------------------------------
  Limit
    ->  GroupAggregate
          Group Key: (date_trunc('minute'::text, hyper_1."time"))
-         ->  Custom Scan (ChunkAppend) on hyper_1
-               Order: date_trunc('minute'::text, hyper_1."time") DESC
-               Chunks excluded during startup: 0
-               ->  Index Scan using _hyper_1_1_chunk_time_plain on _hyper_1_1_chunk
-                     Index Cond: ("time" < 'Wed Dec 31 16:15:00 1969 PST'::timestamp with time zone)
-(8 rows)
+         ->  Result
+               ->  Custom Scan (ChunkAppend) on hyper_1
+                     Order: date_trunc('minute'::text, hyper_1."time") DESC
+                     Chunks excluded during startup: 0
+                     ->  Index Scan using _hyper_1_1_chunk_time_plain on _hyper_1_1_chunk
+                           Index Cond: ("time" < 'Wed Dec 31 16:15:00 1969 PST'::timestamp with time zone)
+(9 rows)
 
 --test on table with time partitioning function. Currently not
 --optimized to use index for ordering since the index is an expression
@@ -333,31 +334,33 @@ BEGIN;
 
   :PREFIX SELECT time_bucket(10, time) t, avg(series_0), min(series_1), avg(series_2)
   FROM hyper_1_int GROUP BY t ORDER BY t DESC limit 2;
-                                       QUERY PLAN                                       
-----------------------------------------------------------------------------------------
+                                          QUERY PLAN                                          
+----------------------------------------------------------------------------------------------
  Limit
    ->  GroupAggregate
          Group Key: (time_bucket(10, hyper_1_int."time"))
-         ->  Custom Scan (ChunkAppend) on hyper_1_int
-               Order: time_bucket(10, hyper_1_int."time") DESC
-               ->  Index Scan using _hyper_3_5_chunk_time_plain_int on _hyper_3_5_chunk
-               ->  Index Scan using _hyper_3_4_chunk_time_plain_int on _hyper_3_4_chunk
-               ->  Index Scan using _hyper_3_3_chunk_time_plain_int on _hyper_3_3_chunk
-(8 rows)
+         ->  Result
+               ->  Custom Scan (ChunkAppend) on hyper_1_int
+                     Order: time_bucket(10, hyper_1_int."time") DESC
+                     ->  Index Scan using _hyper_3_5_chunk_time_plain_int on _hyper_3_5_chunk
+                     ->  Index Scan using _hyper_3_4_chunk_time_plain_int on _hyper_3_4_chunk
+                     ->  Index Scan using _hyper_3_3_chunk_time_plain_int on _hyper_3_3_chunk
+(9 rows)
 
   :PREFIX SELECT time_bucket(10, time, 2) t, avg(series_0), min(series_1), avg(series_2)
   FROM hyper_1_int GROUP BY t ORDER BY t DESC limit 2;
-                                       QUERY PLAN                                       
-----------------------------------------------------------------------------------------
+                                          QUERY PLAN                                          
+----------------------------------------------------------------------------------------------
  Limit
    ->  GroupAggregate
          Group Key: (time_bucket(10, hyper_1_int."time", 2))
-         ->  Custom Scan (ChunkAppend) on hyper_1_int
-               Order: time_bucket(10, hyper_1_int."time", 2) DESC
-               ->  Index Scan using _hyper_3_5_chunk_time_plain_int on _hyper_3_5_chunk
-               ->  Index Scan using _hyper_3_4_chunk_time_plain_int on _hyper_3_4_chunk
-               ->  Index Scan using _hyper_3_3_chunk_time_plain_int on _hyper_3_3_chunk
-(8 rows)
+         ->  Result
+               ->  Custom Scan (ChunkAppend) on hyper_1_int
+                     Order: time_bucket(10, hyper_1_int."time", 2) DESC
+                     ->  Index Scan using _hyper_3_5_chunk_time_plain_int on _hyper_3_5_chunk
+                     ->  Index Scan using _hyper_3_4_chunk_time_plain_int on _hyper_3_4_chunk
+                     ->  Index Scan using _hyper_3_3_chunk_time_plain_int on _hyper_3_3_chunk
+(9 rows)
 
 ROLLBACK;
 -- sort order optimization should not be applied to non-hypertables

@@ -616,19 +616,17 @@ WHERE NOT EXISTS (
 	WHERE sensor_id = 1
 		AND toe = '2020-05-09 10:34:35.296288+00'
 );
-                     QUERY PLAN                      
------------------------------------------------------
+                  QUERY PLAN                   
+-----------------------------------------------
  Custom Scan (HypertableModify)
    InitPlan 1 (returns $0)
      ->  Result
            One-Time Filter: false
    ->  Insert on readings
-         ->  Result
-               One-Time Filter: (NOT $0)
-               ->  Custom Scan (ChunkDispatch)
-                     ->  Result
-                           One-Time Filter: (NOT $0)
-(10 rows)
+         ->  Custom Scan (ChunkDispatch)
+               ->  Result
+                     One-Time Filter: (NOT $0)
+(8 rows)
 
 INSERT INTO readings
 SELECT '2020-05-09 10:34:35.296288+00', 1, 0

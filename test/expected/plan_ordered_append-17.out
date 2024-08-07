@@ -406,7 +406,7 @@ LIMIT 2;
 -------------------------------------------------------------------------------------------------------------------------
  Limit (actual rows=2 loops=1)
    ->  Nested Loop (actual rows=2 loops=1)
-         Join Filter: (dimension_last.device_id = devices.device_id)
+         Join Filter: (devices.device_id = dimension_last.device_id)
          ->  Custom Scan (ChunkAppend) on dimension_last (actual rows=2 loops=1)
                Order: dimension_last."time" DESC
                ->  Index Scan using _hyper_2_7_chunk_dimension_last_time_idx on _hyper_2_7_chunk (actual rows=2 loops=1)

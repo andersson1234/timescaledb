@@ -115,11 +115,11 @@ CREATE POLICY p1r ON document AS RESTRICTIVE TO regress_rls_dave
                     |          |       | =arwdDxt/regress_rls_alice                  |                   |   (u): (dlevel <= ( SELECT uaccount.seclv +
                     |          |       |                                             |                   |    FROM uaccount                          +
                     |          |       |                                             |                   |   WHERE (uaccount.pguser = CURRENT_USER)))+
-                    |          |       |                                             |                   | p1r (RESTRICTIVE):                        +
-                    |          |       |                                             |                   |   (u): (cid <> 44)                        +
-                    |          |       |                                             |                   |   to: regress_rls_dave                    +
                     |          |       |                                             |                   | p2r (RESTRICTIVE):                        +
                     |          |       |                                             |                   |   (u): ((cid <> 44) AND (cid < 50))       +
+                    |          |       |                                             |                   |   to: regress_rls_dave                    +
+                    |          |       |                                             |                   | p1r (RESTRICTIVE):                        +
+                    |          |       |                                             |                   |   (u): (cid <> 44)                        +
                     |          |       |                                             |                   |   to: regress_rls_dave
  regress_rls_schema | uaccount | table | regress_rls_alice=arwdDxt/regress_rls_alice+|                   | 
                     |          |       | =r/regress_rls_alice                        |                   | 
@@ -1723,8 +1723,8 @@ SELECT (SELECT x FROM s1 LIMIT 1) xx, * FROM s2 WHERE y like '%28%';
 (3 rows)
 
 EXPLAIN (COSTS OFF) SELECT (SELECT x FROM s1 LIMIT 1) xx, * FROM s2 WHERE y like '%28%';
-                                     QUERY PLAN                                      
--------------------------------------------------------------------------------------
+                                        QUERY PLAN                                         
+-------------------------------------------------------------------------------------------
  Result
    ->  Append
          ->  Seq Scan on s2 s2_1
@@ -1745,50 +1745,51 @@ EXPLAIN (COSTS OFF) SELECT (SELECT x FROM s1 LIMIT 1) xx, * FROM s2 WHERE y like
                Filter: (((x % 2) = 0) AND (y ~~ '%28%'::text))
    SubPlan 2
      ->  Limit
-           ->  Custom Scan (ChunkAppend) on s1
-                 ->  Seq Scan on s1 s1_1
-                       Filter: (hashed SubPlan 1)
-                       SubPlan 1
-                         ->  Append
-                               ->  Seq Scan on s2 s2_10
-                                     Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
-                               ->  Seq Scan on _hyper_7_27_chunk s2_11
-                                     Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
-                               ->  Seq Scan on _hyper_7_28_chunk s2_12
-                                     Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
-                               ->  Seq Scan on _hyper_7_29_chunk s2_13
-                                     Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
-                               ->  Seq Scan on _hyper_7_30_chunk s2_14
-                                     Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
-                               ->  Seq Scan on _hyper_7_31_chunk s2_15
-                                     Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
-                               ->  Seq Scan on _hyper_7_32_chunk s2_16
-                                     Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
-                               ->  Seq Scan on _hyper_7_33_chunk s2_17
-                                     Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
-                 ->  Seq Scan on _hyper_6_16_chunk s1_2
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_17_chunk s1_3
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_18_chunk s1_4
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_19_chunk s1_5
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_20_chunk s1_6
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_21_chunk s1_7
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_22_chunk s1_8
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_23_chunk s1_9
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_24_chunk s1_10
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_25_chunk s1_11
-                       Filter: (hashed SubPlan 1)
-                 ->  Seq Scan on _hyper_6_26_chunk s1_12
-                       Filter: (hashed SubPlan 1)
-(63 rows)
+           ->  Result
+                 ->  Custom Scan (ChunkAppend) on s1
+                       ->  Seq Scan on s1 s1_1
+                             Filter: (hashed SubPlan 1)
+                             SubPlan 1
+                               ->  Append
+                                     ->  Seq Scan on s2 s2_10
+                                           Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
+                                     ->  Seq Scan on _hyper_7_27_chunk s2_11
+                                           Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
+                                     ->  Seq Scan on _hyper_7_28_chunk s2_12
+                                           Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
+                                     ->  Seq Scan on _hyper_7_29_chunk s2_13
+                                           Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
+                                     ->  Seq Scan on _hyper_7_30_chunk s2_14
+                                           Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
+                                     ->  Seq Scan on _hyper_7_31_chunk s2_15
+                                           Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
+                                     ->  Seq Scan on _hyper_7_32_chunk s2_16
+                                           Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
+                                     ->  Seq Scan on _hyper_7_33_chunk s2_17
+                                           Filter: (((x % 2) = 0) AND (y ~~ '%af%'::text))
+                       ->  Seq Scan on _hyper_6_16_chunk s1_2
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_17_chunk s1_3
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_18_chunk s1_4
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_19_chunk s1_5
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_20_chunk s1_6
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_21_chunk s1_7
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_22_chunk s1_8
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_23_chunk s1_9
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_24_chunk s1_10
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_25_chunk s1_11
+                             Filter: (hashed SubPlan 1)
+                       ->  Seq Scan on _hyper_6_26_chunk s1_12
+                             Filter: (hashed SubPlan 1)
+(64 rows)
 
 SET SESSION AUTHORIZATION regress_rls_alice;
 ALTER POLICY p2 ON s2 USING (x in (select a from s1 where b like '%d2%'));
@@ -1932,19 +1933,21 @@ EXPLAIN (COSTS OFF) EXECUTE p2(2);
 --
 SET SESSION AUTHORIZATION regress_rls_bob;
 EXPLAIN (COSTS OFF) UPDATE t1 SET b = b || b WHERE f_leak(b);
-                  QUERY PLAN                   
------------------------------------------------
+                        QUERY PLAN                         
+-----------------------------------------------------------
  Update on t1
-   Update on t1
-   Update on t2 t1_1
-   Update on t3 t1_2
-   ->  Seq Scan on t1
-         Filter: (((a % 2) = 0) AND f_leak(b))
-   ->  Seq Scan on t2 t1_1
-         Filter: (((a % 2) = 0) AND f_leak(b))
-   ->  Seq Scan on t3 t1_2
-         Filter: (((a % 2) = 0) AND f_leak(b))
-(10 rows)
+   Update on t1 t1_1
+   Update on t2 t1_2
+   Update on t3 t1_3
+   ->  Result
+         ->  Append
+               ->  Seq Scan on t1 t1_1
+                     Filter: (((a % 2) = 0) AND f_leak(b))
+               ->  Seq Scan on t2 t1_2
+                     Filter: (((a % 2) = 0) AND f_leak(b))
+               ->  Seq Scan on t3 t1_3
+                     Filter: (((a % 2) = 0) AND f_leak(b))
+(12 rows)
 
 UPDATE t1 SET b = b || b WHERE f_leak(b);
 NOTICE:  f_leak => bbb
@@ -2022,31 +2025,27 @@ NOTICE:  f_leak => cde
 NOTICE:  f_leak => yyyyyy
 EXPLAIN (COSTS OFF) UPDATE t1 SET b=t1.b FROM t2
 WHERE t1.a = 3 and t2.a = 3 AND f_leak(t1.b) AND f_leak(t2.b);
-                           QUERY PLAN                            
------------------------------------------------------------------
+                              QUERY PLAN                               
+-----------------------------------------------------------------------
  Update on t1
-   Update on t1
-   Update on t2 t1_1
-   Update on t3 t1_2
+   Update on t1 t1_1
+   Update on t2 t1_2
+   Update on t3 t1_3
    ->  Nested Loop
-         ->  Seq Scan on t1
-               Filter: ((a = 3) AND ((a % 2) = 0) AND f_leak(b))
          ->  Seq Scan on t2
                Filter: ((a = 3) AND ((a % 2) = 1) AND f_leak(b))
-   ->  Nested Loop
-         ->  Seq Scan on t2 t1_1
-               Filter: ((a = 3) AND ((a % 2) = 0) AND f_leak(b))
-         ->  Seq Scan on t2
-               Filter: ((a = 3) AND ((a % 2) = 1) AND f_leak(b))
-   ->  Nested Loop
-         ->  Seq Scan on t3 t1_2
-               Filter: ((a = 3) AND ((a % 2) = 0) AND f_leak(b))
-         ->  Seq Scan on t2
-               Filter: ((a = 3) AND ((a % 2) = 1) AND f_leak(b))
-(19 rows)
+         ->  Append
+               ->  Seq Scan on t1 t1_1
+                     Filter: ((a = 3) AND ((a % 2) = 0) AND f_leak(b))
+               ->  Seq Scan on t2 t1_2
+                     Filter: ((a = 3) AND ((a % 2) = 0) AND f_leak(b))
+               ->  Seq Scan on t3 t1_3
+                     Filter: ((a = 3) AND ((a % 2) = 0) AND f_leak(b))
+(14 rows)
 
 UPDATE t1 SET b=t1.b FROM t2
 WHERE t1.a = 3 and t2.a = 3 AND f_leak(t1.b) AND f_leak(t2.b);
+NOTICE:  f_leak => cde
 EXPLAIN (COSTS OFF) UPDATE t2 SET b=t2.b FROM t1
 WHERE t1.a = 3 and t2.a = 3 AND f_leak(t1.b) AND f_leak(t2.b);
                               QUERY PLAN                               
@@ -2095,46 +2094,30 @@ NOTICE:  f_leak => cde
 EXPLAIN (COSTS OFF) UPDATE t1 t1_1 SET b = t1_2.b FROM t1 t1_2
 WHERE t1_1.a = 4 AND t1_2.a = t1_1.a AND t1_2.b = t1_1.b
 AND f_leak(t1_1.b) AND f_leak(t1_2.b) RETURNING *, t1_1, t1_2;
-                              QUERY PLAN                               
------------------------------------------------------------------------
+                                 QUERY PLAN                                  
+-----------------------------------------------------------------------------
  Update on t1 t1_1
-   Update on t1 t1_1
-   Update on t2 t1_1_1
-   Update on t3 t1_1_2
+   Update on t1 t1_1_1
+   Update on t2 t1_1_2
+   Update on t3 t1_1_3
    ->  Nested Loop
          Join Filter: (t1_1.b = t1_2.b)
-         ->  Seq Scan on t1 t1_1
-               Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
          ->  Append
-               ->  Seq Scan on t1 t1_2_1
+               ->  Seq Scan on t1 t1_1_1
                      Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-               ->  Seq Scan on t2 t1_2_2
+               ->  Seq Scan on t2 t1_1_2
                      Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-               ->  Seq Scan on t3 t1_2_3
+               ->  Seq Scan on t3 t1_1_3
                      Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-   ->  Nested Loop
-         Join Filter: (t1_1_1.b = t1_2.b)
-         ->  Seq Scan on t2 t1_1_1
-               Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-         ->  Append
-               ->  Seq Scan on t1 t1_2_1
-                     Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-               ->  Seq Scan on t2 t1_2_2
-                     Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-               ->  Seq Scan on t3 t1_2_3
-                     Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-   ->  Nested Loop
-         Join Filter: (t1_1_2.b = t1_2.b)
-         ->  Seq Scan on t3 t1_1_2
-               Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-         ->  Append
-               ->  Seq Scan on t1 t1_2_1
-                     Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-               ->  Seq Scan on t2 t1_2_2
-                     Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-               ->  Seq Scan on t3 t1_2_3
-                     Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
-(37 rows)
+         ->  Materialize
+               ->  Append
+                     ->  Seq Scan on t1 t1_2_1
+                           Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
+                     ->  Seq Scan on t2 t1_2_2
+                           Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
+                     ->  Seq Scan on t3 t1_2_3
+                           Filter: ((a = 4) AND ((a % 2) = 0) AND f_leak(b))
+(21 rows)
 
 UPDATE t1 t1_1 SET b = t1_2.b FROM t1 t1_2
 WHERE t1_1.a = 4 AND t1_2.a = t1_1.a AND t1_2.b = t1_1.b
@@ -2142,8 +2125,6 @@ AND f_leak(t1_1.b) AND f_leak(t1_2.b) RETURNING *, t1_1, t1_2;
 NOTICE:  f_leak => daddad_updt
 NOTICE:  f_leak => daddad_updt
 NOTICE:  f_leak => defdef
-NOTICE:  f_leak => defdef
-NOTICE:  f_leak => daddad_updt
 NOTICE:  f_leak => defdef
  a |      b      | a |      b      |      t1_1       |      t1_2       
 ---+-------------+---+-------------+-----------------+-----------------
@@ -2180,19 +2161,20 @@ EXPLAIN (COSTS OFF) DELETE FROM only t1 WHERE f_leak(b);
 (3 rows)
 
 EXPLAIN (COSTS OFF) DELETE FROM t1 WHERE f_leak(b);
-                  QUERY PLAN                   
------------------------------------------------
+                     QUERY PLAN                      
+-----------------------------------------------------
  Delete on t1
-   Delete on t1
-   Delete on t2 t1_1
-   Delete on t3 t1_2
-   ->  Seq Scan on t1
-         Filter: (((a % 2) = 0) AND f_leak(b))
-   ->  Seq Scan on t2 t1_1
-         Filter: (((a % 2) = 0) AND f_leak(b))
-   ->  Seq Scan on t3 t1_2
-         Filter: (((a % 2) = 0) AND f_leak(b))
-(10 rows)
+   Delete on t1 t1_1
+   Delete on t2 t1_2
+   Delete on t3 t1_3
+   ->  Append
+         ->  Seq Scan on t1 t1_1
+               Filter: (((a % 2) = 0) AND f_leak(b))
+         ->  Seq Scan on t2 t1_2
+               Filter: (((a % 2) = 0) AND f_leak(b))
+         ->  Seq Scan on t3 t1_3
+               Filter: (((a % 2) = 0) AND f_leak(b))
+(11 rows)
 
 DELETE FROM only t1 WHERE f_leak(b) RETURNING ctid, *, t1;
 NOTICE:  f_leak => bbbbbb_updt
@@ -2284,31 +2266,32 @@ INSERT INTO bv1 VALUES (11, 'xxx'); -- should fail RLS check
 ERROR:  new row violates row-level security policy for table "b1"
 INSERT INTO bv1 VALUES (12, 'xxx'); -- ok
 EXPLAIN (COSTS OFF) UPDATE bv1 SET b = 'yyy' WHERE a = 4 AND f_leak(b);
-                                 QUERY PLAN                                  
------------------------------------------------------------------------------
- Update on b1
-   Update on b1
-   Update on _hyper_8_41_chunk b1_1
-   ->  Seq Scan on b1
-         Filter: ((a > 0) AND (a = 4) AND ((a % 2) = 0) AND f_leak(b))
-   ->  Index Scan using _hyper_8_41_chunk_b1_a_idx on _hyper_8_41_chunk b1_1
-         Index Cond: ((a > 0) AND (a = 4))
-         Filter: (((a % 2) = 0) AND f_leak(b))
-(8 rows)
+                                          QUERY PLAN                                           
+-----------------------------------------------------------------------------------------------
+ Custom Scan (HypertableModify)
+   ->  Update on b1
+         Update on _hyper_8_41_chunk b1_1
+         ->  Result
+               ->  Custom Scan (ChunkAppend) on b1
+                     Chunks excluded during startup: 0
+                     ->  Index Scan using _hyper_8_41_chunk_b1_a_idx on _hyper_8_41_chunk b1_1
+                           Index Cond: ((a > 0) AND (a = 4))
+                           Filter: (((a % 2) = 0) AND f_leak(b))
+(9 rows)
 
 UPDATE bv1 SET b = 'yyy' WHERE a = 4 AND f_leak(b);
 NOTICE:  f_leak => a87ff679a2f3e71d9181a67b7542122c
 EXPLAIN (COSTS OFF) DELETE FROM bv1 WHERE a = 6 AND f_leak(b);
-                                 QUERY PLAN                                  
------------------------------------------------------------------------------
- Delete on b1
-   Delete on b1
-   Delete on _hyper_8_42_chunk b1_1
-   ->  Seq Scan on b1
-         Filter: ((a > 0) AND (a = 6) AND ((a % 2) = 0) AND f_leak(b))
-   ->  Index Scan using _hyper_8_42_chunk_b1_a_idx on _hyper_8_42_chunk b1_1
-         Index Cond: ((a > 0) AND (a = 6))
-         Filter: (((a % 2) = 0) AND f_leak(b))
+                                       QUERY PLAN                                        
+-----------------------------------------------------------------------------------------
+ Custom Scan (HypertableModify)
+   ->  Delete on b1
+         Delete on _hyper_8_42_chunk b1_1
+         ->  Custom Scan (ChunkAppend) on b1
+               Chunks excluded during startup: 0
+               ->  Index Scan using _hyper_8_42_chunk_b1_a_idx on _hyper_8_42_chunk b1_1
+                     Index Cond: ((a > 0) AND (a = 6))
+                     Filter: (((a % 2) = 0) AND f_leak(b))
 (8 rows)
 
 DELETE FROM bv1 WHERE a = 6 AND f_leak(b);
@@ -4369,18 +4352,15 @@ SELECT * FROM current_check;
 
 -- Plan should be a subquery TID scan
 EXPLAIN (COSTS OFF) UPDATE current_check SET payload = payload WHERE CURRENT OF current_check_cursor;
-                         QUERY PLAN                          
--------------------------------------------------------------
- Update on current_check
-   Update on current_check
-   Update on _hyper_21_104_chunk current_check_1
-   ->  Tid Scan on current_check
-         TID Cond: CURRENT OF current_check_cursor
-         Filter: ((currentid = 4) AND ((currentid % 2) = 0))
-   ->  Tid Scan on _hyper_21_104_chunk current_check_1
-         TID Cond: CURRENT OF current_check_cursor
-         Filter: ((currentid = 4) AND ((currentid % 2) = 0))
-(9 rows)
+                            QUERY PLAN                             
+-------------------------------------------------------------------
+ Custom Scan (HypertableModify)
+   ->  Update on current_check
+         Update on _hyper_21_104_chunk current_check_1
+         ->  Tid Scan on _hyper_21_104_chunk current_check_1
+               TID Cond: CURRENT OF current_check_cursor
+               Filter: ((currentid = 4) AND ((currentid % 2) = 0))
+(6 rows)
 
 -- Similarly can only delete row 4
 FETCH ABSOLUTE 1 FROM current_check_cursor;
@@ -4634,7 +4614,6 @@ INSERT INTO r1 SELECT a + 1 FROM r2 RETURNING *; -- OK
 
 UPDATE r1 SET a = r2.a + 2 FROM r2 WHERE r1.a = r2.a RETURNING *; -- OK
 ERROR:  new row for relation "_hyper_23_105_chunk" violates check constraint "constraint_105"
-DETAIL:  Failing row contains (12).
 DELETE FROM r1 USING r2 WHERE r1.a = r2.a + 2 RETURNING *; -- OK
  a | a 
 ---+---

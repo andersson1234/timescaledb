@@ -2,5 +2,11 @@
 -- Please see the included NOTICE for copyright information and
 -- LICENSE-APACHE for a copy of the license.
 
-CREATE FUNCTION extension_state() RETURNS TEXT
-AS '@MODULE_PATHNAME@', 'ts_extension_get_state' LANGUAGE C;
+\pset format aligned
+\pset tuples_only off
+
+\ir post.catalog.sql
+\ir post.policies.sql
+\ir post.functions.sql
+
+SELECT * FROM cagg_join.measurement_daily ORDER BY 1, 2, 3, 4, 5, 6;

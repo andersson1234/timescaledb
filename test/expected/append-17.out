@@ -320,18 +320,19 @@ psql:include/append_query.sql:62: NOTICE:  Stable function now_s() called!
 psql:include/append_query.sql:62: NOTICE:  Stable function now_s() called!
 psql:include/append_query.sql:62: NOTICE:  Stable function now_s() called!
 psql:include/append_query.sql:62: NOTICE:  Stable function now_s() called!
-                                                   QUERY PLAN                                                   
-----------------------------------------------------------------------------------------------------------------
+                                                      QUERY PLAN                                                      
+----------------------------------------------------------------------------------------------------------------------
  GroupAggregate (actual rows=1 loops=1)
    Group Key: (date_trunc('year'::text, append_test."time"))
-   ->  Custom Scan (ChunkAppend) on append_test (actual rows=3 loops=1)
-         Order: date_trunc('year'::text, append_test."time") DESC
-         Chunks excluded during startup: 1
-         ->  Index Scan using _hyper_1_3_chunk_append_test_time_idx on _hyper_1_3_chunk (actual rows=1 loops=1)
-               Index Cond: ("time" > (now_s() - '@ 4 mons'::interval))
-         ->  Index Scan using _hyper_1_2_chunk_append_test_time_idx on _hyper_1_2_chunk (actual rows=2 loops=1)
-               Index Cond: ("time" > (now_s() - '@ 4 mons'::interval))
-(9 rows)
+   ->  Result (actual rows=3 loops=1)
+         ->  Custom Scan (ChunkAppend) on append_test (actual rows=3 loops=1)
+               Order: date_trunc('year'::text, append_test."time") DESC
+               Chunks excluded during startup: 1
+               ->  Index Scan using _hyper_1_3_chunk_append_test_time_idx on _hyper_1_3_chunk (actual rows=1 loops=1)
+                     Index Cond: ("time" > (now_s() - '@ 4 mons'::interval))
+               ->  Index Scan using _hyper_1_2_chunk_append_test_time_idx on _hyper_1_2_chunk (actual rows=2 loops=1)
+                     Index Cond: ("time" > (now_s() - '@ 4 mons'::interval))
+(10 rows)
 
 -- querying outside the time range should return nothing. This tests
 -- that ConstraintAwareAppend can handle the case when an Append node
@@ -397,8 +398,8 @@ psql:include/append_query.sql:102: NOTICE:  Stable function now_s() called!
 psql:include/append_query.sql:102: NOTICE:  Stable function now_s() called!
 psql:include/append_query.sql:102: NOTICE:  Stable function now_s() called!
 psql:include/append_query.sql:102: NOTICE:  Stable function now_s() called!
-                                                                   QUERY PLAN                                                                    
--------------------------------------------------------------------------------------------------------------------------------------------------
+                                                                      QUERY PLAN                                                                       
+-------------------------------------------------------------------------------------------------------------------------------------------------------
  Sort (actual rows=6 loops=1)
    Sort Key: (time_bucket('@ 30 days'::interval, "time"."time"))
    Sort Method: quicksort 
@@ -411,18 +412,19 @@ psql:include/append_query.sql:102: NOTICE:  Stable function now_s() called!
                      ->  HashAggregate (actual rows=3 loops=1)
                            Group Key: time_bucket('@ 30 days'::interval, append_test."time")
                            Batches: 1 
-                           ->  Custom Scan (ChunkAppend) on append_test (actual rows=5 loops=1)
-                                 Chunks excluded during startup: 0
-                                 ->  Index Scan Backward using _hyper_1_1_chunk_append_test_time_idx on _hyper_1_1_chunk (actual rows=2 loops=1)
-                                       Index Cond: ("time" > (now_s() - '@ 400 days'::interval))
-                                       Filter: (colorid > 0)
-                                 ->  Index Scan Backward using _hyper_1_2_chunk_append_test_time_idx on _hyper_1_2_chunk (actual rows=2 loops=1)
-                                       Index Cond: ("time" > (now_s() - '@ 400 days'::interval))
-                                       Filter: (colorid > 0)
-                                 ->  Index Scan Backward using _hyper_1_3_chunk_append_test_time_idx on _hyper_1_3_chunk (actual rows=1 loops=1)
-                                       Index Cond: ("time" > (now_s() - '@ 400 days'::interval))
-                                       Filter: (colorid > 0)
-(23 rows)
+                           ->  Result (actual rows=5 loops=1)
+                                 ->  Custom Scan (ChunkAppend) on append_test (actual rows=5 loops=1)
+                                       Chunks excluded during startup: 0
+                                       ->  Index Scan Backward using _hyper_1_1_chunk_append_test_time_idx on _hyper_1_1_chunk (actual rows=2 loops=1)
+                                             Index Cond: ("time" > (now_s() - '@ 400 days'::interval))
+                                             Filter: (colorid > 0)
+                                       ->  Index Scan Backward using _hyper_1_2_chunk_append_test_time_idx on _hyper_1_2_chunk (actual rows=2 loops=1)
+                                             Index Cond: ("time" > (now_s() - '@ 400 days'::interval))
+                                             Filter: (colorid > 0)
+                                       ->  Index Scan Backward using _hyper_1_3_chunk_append_test_time_idx on _hyper_1_3_chunk (actual rows=1 loops=1)
+                                             Index Cond: ("time" > (now_s() - '@ 400 days'::interval))
+                                             Filter: (colorid > 0)
+(24 rows)
 
 WITH data AS (
     SELECT time_bucket(INTERVAL '30 day', TIME) AS btime, AVG(temp) AS VALUE
@@ -1367,37 +1369,37 @@ WHERE time = (VALUES ('2019-12-24' at time zone 'UTC'))
  Custom Scan (ChunkAppend) on metrics_space (actual rows=0 loops=1)
    Chunks excluded during startup: 0
    Chunks excluded during runtime: 9
-   InitPlan 1 (returns $0)
+   InitPlan 1
      ->  Result (actual rows=1 loops=1)
    ->  Index Scan using _hyper_6_22_chunk_metrics_space_time_idx on _hyper_6_22_chunk (never executed)
-         Index Cond: ("time" = $0)
-         Filter: (NOT (hashed SubPlan 2))
+         Index Cond: ("time" = (InitPlan 1).col1)
+         Filter: (NOT (ANY (v3 = (hashed SubPlan 2).col1)))
          SubPlan 2
            ->  Result (never executed)
    ->  Index Scan using _hyper_6_23_chunk_metrics_space_time_idx on _hyper_6_23_chunk (never executed)
-         Index Cond: ("time" = $0)
-         Filter: (NOT (hashed SubPlan 2))
+         Index Cond: ("time" = (InitPlan 1).col1)
+         Filter: (NOT (ANY (v3 = (hashed SubPlan 2).col1)))
    ->  Index Scan using _hyper_6_24_chunk_metrics_space_time_idx on _hyper_6_24_chunk (never executed)
-         Index Cond: ("time" = $0)
-         Filter: (NOT (hashed SubPlan 2))
+         Index Cond: ("time" = (InitPlan 1).col1)
+         Filter: (NOT (ANY (v3 = (hashed SubPlan 2).col1)))
    ->  Index Scan using _hyper_6_25_chunk_metrics_space_time_idx on _hyper_6_25_chunk (never executed)
-         Index Cond: ("time" = $0)
-         Filter: (NOT (hashed SubPlan 2))
+         Index Cond: ("time" = (InitPlan 1).col1)
+         Filter: (NOT (ANY (v3 = (hashed SubPlan 2).col1)))
    ->  Index Scan using _hyper_6_26_chunk_metrics_space_time_idx on _hyper_6_26_chunk (never executed)
-         Index Cond: ("time" = $0)
-         Filter: (NOT (hashed SubPlan 2))
+         Index Cond: ("time" = (InitPlan 1).col1)
+         Filter: (NOT (ANY (v3 = (hashed SubPlan 2).col1)))
    ->  Index Scan using _hyper_6_27_chunk_metrics_space_time_idx on _hyper_6_27_chunk (never executed)
-         Index Cond: ("time" = $0)
-         Filter: (NOT (hashed SubPlan 2))
+         Index Cond: ("time" = (InitPlan 1).col1)
+         Filter: (NOT (ANY (v3 = (hashed SubPlan 2).col1)))
    ->  Index Scan using _hyper_6_28_chunk_metrics_space_time_idx on _hyper_6_28_chunk (never executed)
-         Index Cond: ("time" = $0)
-         Filter: (NOT (hashed SubPlan 2))
+         Index Cond: ("time" = (InitPlan 1).col1)
+         Filter: (NOT (ANY (v3 = (hashed SubPlan 2).col1)))
    ->  Index Scan using _hyper_6_29_chunk_metrics_space_time_idx on _hyper_6_29_chunk (never executed)
-         Index Cond: ("time" = $0)
-         Filter: (NOT (hashed SubPlan 2))
+         Index Cond: ("time" = (InitPlan 1).col1)
+         Filter: (NOT (ANY (v3 = (hashed SubPlan 2).col1)))
    ->  Index Scan using _hyper_6_30_chunk_metrics_space_time_idx on _hyper_6_30_chunk (never executed)
-         Index Cond: ("time" = $0)
-         Filter: (NOT (hashed SubPlan 2))
+         Index Cond: ("time" = (InitPlan 1).col1)
+         Filter: (NOT (ANY (v3 = (hashed SubPlan 2).col1)))
 (34 rows)
 
 -- test CURRENT_DATE
@@ -1774,29 +1776,30 @@ ORDER BY time DESC, device_id;
 
 -- test runtime exclusion with LATERAL and generate_series
 :PREFIX SELECT g.time FROM generate_series('2000-01-01'::timestamptz, '2000-02-01'::timestamptz, '1d'::interval) g(time) LEFT JOIN LATERAL(SELECT time FROM metrics_timestamptz m WHERE m.time=g.time LIMIT 1) m ON true;
-                                                               QUERY PLAN                                                                
------------------------------------------------------------------------------------------------------------------------------------------
+                                                                  QUERY PLAN                                                                   
+-----------------------------------------------------------------------------------------------------------------------------------------------
  Nested Loop Left Join (actual rows=32 loops=1)
    ->  Function Scan on generate_series g (actual rows=32 loops=1)
    ->  Limit (actual rows=1 loops=32)
-         ->  Custom Scan (ChunkAppend) on metrics_timestamptz m (actual rows=1 loops=32)
-               Chunks excluded during runtime: 4
-               ->  Index Only Scan using _hyper_5_17_chunk_metrics_timestamptz_time_idx on _hyper_5_17_chunk m_1 (actual rows=1 loops=5)
-                     Index Cond: ("time" = g."time")
-                     Heap Fetches: 5
-               ->  Index Only Scan using _hyper_5_18_chunk_metrics_timestamptz_time_idx on _hyper_5_18_chunk m_2 (actual rows=1 loops=7)
-                     Index Cond: ("time" = g."time")
-                     Heap Fetches: 7
-               ->  Index Only Scan using _hyper_5_19_chunk_metrics_timestamptz_time_idx on _hyper_5_19_chunk m_3 (actual rows=1 loops=7)
-                     Index Cond: ("time" = g."time")
-                     Heap Fetches: 7
-               ->  Index Only Scan using _hyper_5_20_chunk_metrics_timestamptz_time_idx on _hyper_5_20_chunk m_4 (actual rows=1 loops=7)
-                     Index Cond: ("time" = g."time")
-                     Heap Fetches: 7
-               ->  Index Only Scan using _hyper_5_21_chunk_metrics_timestamptz_time_idx on _hyper_5_21_chunk m_5 (actual rows=1 loops=6)
-                     Index Cond: ("time" = g."time")
-                     Heap Fetches: 6
-(20 rows)
+         ->  Result (actual rows=1 loops=32)
+               ->  Custom Scan (ChunkAppend) on metrics_timestamptz m (actual rows=1 loops=32)
+                     Chunks excluded during runtime: 4
+                     ->  Index Only Scan using _hyper_5_17_chunk_metrics_timestamptz_time_idx on _hyper_5_17_chunk m_1 (actual rows=1 loops=5)
+                           Index Cond: ("time" = g."time")
+                           Heap Fetches: 5
+                     ->  Index Only Scan using _hyper_5_18_chunk_metrics_timestamptz_time_idx on _hyper_5_18_chunk m_2 (actual rows=1 loops=7)
+                           Index Cond: ("time" = g."time")
+                           Heap Fetches: 7
+                     ->  Index Only Scan using _hyper_5_19_chunk_metrics_timestamptz_time_idx on _hyper_5_19_chunk m_3 (actual rows=1 loops=7)
+                           Index Cond: ("time" = g."time")
+                           Heap Fetches: 7
+                     ->  Index Only Scan using _hyper_5_20_chunk_metrics_timestamptz_time_idx on _hyper_5_20_chunk m_4 (actual rows=1 loops=7)
+                           Index Cond: ("time" = g."time")
+                           Heap Fetches: 7
+                     ->  Index Only Scan using _hyper_5_21_chunk_metrics_timestamptz_time_idx on _hyper_5_21_chunk m_5 (actual rows=1 loops=6)
+                           Index Cond: ("time" = g."time")
+                           Heap Fetches: 6
+(21 rows)
 
 :PREFIX SELECT * FROM generate_series('2000-01-01'::timestamptz,'2000-02-01'::timestamptz,'1d'::interval) AS g(time) INNER JOIN LATERAL (SELECT time FROM metrics_timestamptz m WHERE time=g.time) m ON true;
                                    QUERY PLAN                                   
@@ -1871,56 +1874,52 @@ ORDER BY time DESC, device_id;
 -----------------------------------------------------------------------------------------------------------------------------------------------
  Custom Scan (ChunkAppend) on metrics_timestamptz m1 (actual rows=3 loops=1)
    Chunks excluded during runtime: 4
-   InitPlan 2 (returns $1)
+   InitPlan 2
      ->  Result (actual rows=1 loops=1)
-           InitPlan 1 (returns $0)
+           InitPlan 1
              ->  Limit (actual rows=1 loops=1)
                    ->  Custom Scan (ChunkAppend) on metrics_timestamptz (actual rows=1 loops=1)
                          Order: metrics_timestamptz."time" DESC
                          ->  Index Only Scan using _hyper_5_21_chunk_metrics_timestamptz_time_idx on _hyper_5_21_chunk (actual rows=1 loops=1)
-                               Index Cond: ("time" IS NOT NULL)
                                Heap Fetches: 1
                          ->  Index Only Scan using _hyper_5_20_chunk_metrics_timestamptz_time_idx on _hyper_5_20_chunk (never executed)
-                               Index Cond: ("time" IS NOT NULL)
                                Heap Fetches: 0
                          ->  Index Only Scan using _hyper_5_19_chunk_metrics_timestamptz_time_idx on _hyper_5_19_chunk (never executed)
-                               Index Cond: ("time" IS NOT NULL)
                                Heap Fetches: 0
                          ->  Index Only Scan using _hyper_5_18_chunk_metrics_timestamptz_time_idx on _hyper_5_18_chunk (never executed)
-                               Index Cond: ("time" IS NOT NULL)
                                Heap Fetches: 0
                          ->  Index Only Scan using _hyper_5_17_chunk_metrics_timestamptz_time_idx on _hyper_5_17_chunk (never executed)
-                               Index Cond: ("time" IS NOT NULL)
                                Heap Fetches: 0
    ->  Index Only Scan using _hyper_5_17_chunk_metrics_timestamptz_time_idx on _hyper_5_17_chunk m1_1 (never executed)
-         Index Cond: ("time" = $1)
+         Index Cond: ("time" = (InitPlan 2).col1)
          Heap Fetches: 0
    ->  Index Only Scan using _hyper_5_18_chunk_metrics_timestamptz_time_idx on _hyper_5_18_chunk m1_2 (never executed)
-         Index Cond: ("time" = $1)
+         Index Cond: ("time" = (InitPlan 2).col1)
          Heap Fetches: 0
    ->  Index Only Scan using _hyper_5_19_chunk_metrics_timestamptz_time_idx on _hyper_5_19_chunk m1_3 (never executed)
-         Index Cond: ("time" = $1)
+         Index Cond: ("time" = (InitPlan 2).col1)
          Heap Fetches: 0
    ->  Index Only Scan using _hyper_5_20_chunk_metrics_timestamptz_time_idx on _hyper_5_20_chunk m1_4 (never executed)
-         Index Cond: ("time" = $1)
+         Index Cond: ("time" = (InitPlan 2).col1)
          Heap Fetches: 0
    ->  Index Only Scan using _hyper_5_21_chunk_metrics_timestamptz_time_idx on _hyper_5_21_chunk m1_5 (actual rows=3 loops=1)
-         Index Cond: ("time" = $1)
+         Index Cond: ("time" = (InitPlan 2).col1)
          Heap Fetches: 3
-(38 rows)
+(33 rows)
 
 -- test runtime exclusion with correlated subquery
 :PREFIX SELECT m1.time, (SELECT m2.time FROM metrics_timestamptz m2 WHERE m2.time < m1.time ORDER BY m2.time DESC LIMIT 1) FROM metrics_timestamptz m1 WHERE m1.time < '2000-01-10' ORDER BY m1.time;
-                                                                  QUERY PLAN                                                                   
------------------------------------------------------------------------------------------------------------------------------------------------
- Custom Scan (ChunkAppend) on metrics_timestamptz m1 (actual rows=7776 loops=1)
-   Order: m1."time"
-   ->  Index Only Scan Backward using _hyper_5_17_chunk_metrics_timestamptz_time_idx on _hyper_5_17_chunk m1_1 (actual rows=4032 loops=1)
-         Index Cond: ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone)
-         Heap Fetches: 4032
-   ->  Index Only Scan Backward using _hyper_5_18_chunk_metrics_timestamptz_time_idx on _hyper_5_18_chunk m1_2 (actual rows=3744 loops=1)
-         Index Cond: ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone)
-         Heap Fetches: 3744
+                                                                   QUERY PLAN                                                                   
+------------------------------------------------------------------------------------------------------------------------------------------------
+ Result (actual rows=7776 loops=1)
+   ->  Custom Scan (ChunkAppend) on metrics_timestamptz m1 (actual rows=7776 loops=1)
+         Order: m1."time"
+         ->  Index Only Scan Backward using _hyper_5_17_chunk_metrics_timestamptz_time_idx on _hyper_5_17_chunk m1_1 (actual rows=4032 loops=1)
+               Index Cond: ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone)
+               Heap Fetches: 4032
+         ->  Index Only Scan Backward using _hyper_5_18_chunk_metrics_timestamptz_time_idx on _hyper_5_18_chunk m1_2 (actual rows=3744 loops=1)
+               Index Cond: ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone)
+               Heap Fetches: 3744
    SubPlan 1
      ->  Limit (actual rows=1 loops=7776)
            ->  Custom Scan (ChunkAppend) on metrics_timestamptz m2 (actual rows=1 loops=7776)
@@ -1941,7 +1940,7 @@ ORDER BY time DESC, device_id;
                  ->  Index Only Scan using _hyper_5_17_chunk_metrics_timestamptz_time_idx on _hyper_5_17_chunk m2_5 (actual rows=1 loops=4035)
                        Index Cond: ("time" < m1."time")
                        Heap Fetches: 4032
-(28 rows)
+(29 rows)
 
 -- test EXISTS
 :PREFIX SELECT m1.time FROM metrics_timestamptz m1 WHERE EXISTS(SELECT 1 FROM metrics_timestamptz m2 WHERE m1.time < m2.time) ORDER BY m1.time DESC limit 1000;
@@ -2205,7 +2204,7 @@ DROP INDEX :INDEX_NAME;
  Limit (actual rows=3 loops=1)
    ->  Merge Join (actual rows=3 loops=1)
          Merge Cond: (m2."time" = m1."time")
-         Join Filter: (m1.device_id = m2.device_id)
+         Join Filter: (m2.device_id = m1.device_id)
          Rows Removed by Join Filter: 4
          ->  Custom Scan (ChunkAppend) on join_limit m2 (actual rows=3 loops=1)
                Order: m2."time", m2.device_id
@@ -2247,28 +2246,29 @@ FROM (
 LEFT JOIN i2661 ht ON
   (FLOOR(EXTRACT (EPOCH FROM ht."timestamp") / 300) * 300 = EXTRACT (EPOCH FROM ts.timestamp))
   AND ht.timestamp > '2019-12-30T00:00:00Z'::timestamp;
-                                                                               QUERY PLAN                                                                               
-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+                                                                QUERY PLAN                                                                
+------------------------------------------------------------------------------------------------------------------------------------------
  Merge Left Join (actual rows=33 loops=1)
-   Merge Cond: ((date_part('epoch'::text, ts."timestamp")) = ((floor((date_part('epoch'::text, ht."timestamp") / '300'::double precision)) * '300'::double precision)))
+   Merge Cond: ((EXTRACT(epoch FROM ts."timestamp")) = ((floor((EXTRACT(epoch FROM ht."timestamp") / '300'::numeric)) * '300'::numeric)))
    ->  Sort (actual rows=13 loops=1)
-         Sort Key: (date_part('epoch'::text, ts."timestamp"))
+         Sort Key: (EXTRACT(epoch FROM ts."timestamp"))
          Sort Method: quicksort 
          ->  Subquery Scan on ts (actual rows=13 loops=1)
                ->  ProjectSet (actual rows=13 loops=1)
                      ->  Result (actual rows=1 loops=1)
    ->  Sort (actual rows=514 loops=1)
-         Sort Key: ((floor((date_part('epoch'::text, ht."timestamp") / '300'::double precision)) * '300'::double precision))
+         Sort Key: ((floor((EXTRACT(epoch FROM ht."timestamp") / '300'::numeric)) * '300'::numeric))
          Sort Method: quicksort 
-         ->  Custom Scan (ChunkAppend) on i2661 ht (actual rows=7201 loops=1)
-               Chunks excluded during startup: 0
-               ->  Seq Scan on _hyper_7_31_chunk ht_1 (actual rows=1200 loops=1)
-                     Filter: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
-               ->  Seq Scan on _hyper_7_32_chunk ht_2 (actual rows=5040 loops=1)
-                     Filter: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
-               ->  Seq Scan on _hyper_7_33_chunk ht_3 (actual rows=961 loops=1)
-                     Filter: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
-(19 rows)
+         ->  Result (actual rows=7201 loops=1)
+               ->  Custom Scan (ChunkAppend) on i2661 ht (actual rows=7201 loops=1)
+                     Chunks excluded during startup: 0
+                     ->  Seq Scan on _hyper_7_31_chunk ht_1 (actual rows=1200 loops=1)
+                           Filter: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
+                     ->  Seq Scan on _hyper_7_32_chunk ht_2 (actual rows=5040 loops=1)
+                           Filter: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
+                     ->  Seq Scan on _hyper_7_33_chunk ht_3 (actual rows=961 loops=1)
+                           Filter: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
+(20 rows)
 
 -- #3030 test chunkappend keeps pathkeys when subpath is append
 -- on PG11 this will not use ChunkAppend but MergeAppend
@@ -2306,17 +2306,17 @@ WHERE a.attr @> ANY((SELECT coalesce(array_agg(attr), array[]::jsonb[]) FROM joi
 --------------------------------------------------------------------
  Custom Scan (ChunkAppend) on append_test a (actual rows=0 loops=1)
    Hypertables excluded during runtime: 1
-   InitPlan 1 (returns $0)
+   InitPlan 1
      ->  Aggregate (actual rows=1 loops=1)
            ->  Seq Scan on join_test_plain (actual rows=0 loops=1)
                  Filter: (temp > '100'::double precision)
                  Rows Removed by Filter: 3
    ->  Seq Scan on _hyper_1_1_chunk a_1 (never executed)
-         Filter: (attr @> ANY ($0))
+         Filter: (attr @> ANY ((InitPlan 1).col1))
    ->  Seq Scan on _hyper_1_2_chunk a_2 (never executed)
-         Filter: (attr @> ANY ($0))
+         Filter: (attr @> ANY ((InitPlan 1).col1))
    ->  Seq Scan on _hyper_1_3_chunk a_3 (never executed)
-         Filter: (attr @> ANY ($0))
+         Filter: (attr @> ANY ((InitPlan 1).col1))
 (13 rows)
 
 --optimization does not work for ANY subquery (does not force an initplan)
@@ -2347,17 +2347,17 @@ WHERE a.attr @> (SELECT attr FROM join_test_plain WHERE temp > 100 limit 1);
 --------------------------------------------------------------------
  Custom Scan (ChunkAppend) on append_test a (actual rows=0 loops=1)
    Hypertables excluded during runtime: 1
-   InitPlan 1 (returns $0)
+   InitPlan 1
      ->  Limit (actual rows=0 loops=1)
            ->  Seq Scan on join_test_plain (actual rows=0 loops=1)
                  Filter: (temp > '100'::double precision)
                  Rows Removed by Filter: 3
    ->  Seq Scan on _hyper_1_1_chunk a_1 (never executed)
-         Filter: (attr @> $0)
+         Filter: (attr @> (InitPlan 1).col1)
    ->  Seq Scan on _hyper_1_2_chunk a_2 (never executed)
-         Filter: (attr @> $0)
+         Filter: (attr @> (InitPlan 1).col1)
    ->  Seq Scan on _hyper_1_3_chunk a_3 (never executed)
-         Filter: (attr @> $0)
+         Filter: (attr @> (InitPlan 1).col1)
 (13 rows)
 
 --optimization works with function calls
@@ -2378,14 +2378,14 @@ WHERE a.attr @> ANY((SELECT select_tag(100))::jsonb[]);
 --------------------------------------------------------------------
  Custom Scan (ChunkAppend) on append_test a (actual rows=0 loops=1)
    Hypertables excluded during runtime: 1
-   InitPlan 1 (returns $0)
+   InitPlan 1
      ->  Result (actual rows=1 loops=1)
    ->  Seq Scan on _hyper_1_1_chunk a_1 (never executed)
-         Filter: (attr @> ANY ($0))
+         Filter: (attr @> ANY ((InitPlan 1).col1))
    ->  Seq Scan on _hyper_1_2_chunk a_2 (never executed)
-         Filter: (attr @> ANY ($0))
+         Filter: (attr @> ANY ((InitPlan 1).col1))
    ->  Seq Scan on _hyper_1_3_chunk a_3 (never executed)
-         Filter: (attr @> ANY ($0))
+         Filter: (attr @> ANY ((InitPlan 1).col1))
 (10 rows)
 
 --optimization does not work when result is null
@@ -2397,19 +2397,19 @@ WHERE a.attr @> ANY((SELECT array_agg(attr) FROM join_test_plain WHERE temp > 10
 --------------------------------------------------------------------
  Custom Scan (ChunkAppend) on append_test a (actual rows=0 loops=1)
    Hypertables excluded during runtime: 0
-   InitPlan 1 (returns $0)
+   InitPlan 1
      ->  Aggregate (actual rows=1 loops=1)
            ->  Seq Scan on join_test_plain (actual rows=0 loops=1)
                  Filter: (temp > '100'::double precision)
                  Rows Removed by Filter: 3
    ->  Seq Scan on _hyper_1_1_chunk a_1 (actual rows=0 loops=1)
-         Filter: (attr @> ANY ($0))
+         Filter: (attr @> ANY ((InitPlan 1).col1))
          Rows Removed by Filter: 2
    ->  Seq Scan on _hyper_1_2_chunk a_2 (actual rows=0 loops=1)
-         Filter: (attr @> ANY ($0))
+         Filter: (attr @> ANY ((InitPlan 1).col1))
          Rows Removed by Filter: 2
    ->  Seq Scan on _hyper_1_3_chunk a_3 (actual rows=0 loops=1)
-         Filter: (attr @> ANY ($0))
+         Filter: (attr @> ANY ((InitPlan 1).col1))
          Rows Removed by Filter: 1
 (16 rows)
 

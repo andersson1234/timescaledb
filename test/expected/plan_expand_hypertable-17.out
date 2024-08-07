@@ -810,13 +810,13 @@ these should not work since uses stable functions;
 \qecho joins
 joins
 :PREFIX SELECT * FROM hyper_ts WHERE tag_id IN (SELECT id FROM tag WHERE tag.id=1) and time < to_timestamp(10) and device_id = 'dev1' ORDER BY value;
-                                                                 QUERY PLAN                                                                  
----------------------------------------------------------------------------------------------------------------------------------------------
+                                                                          QUERY PLAN                                                                          
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
  Sort
    Sort Key: _hyper_3_116_chunk.value
    ->  Nested Loop Semi Join
          ->  Seq Scan on _hyper_3_116_chunk
-               Filter: (("time" < 'Wed Dec 31 16:00:10 1969 PST'::timestamp with time zone) AND (device_id = 'dev1'::text) AND (tag_id = 1))
+               Filter: (("time" < 'Wed Dec 31 16:00:10 1969 PST'::timestamp with time zone) AND (device_id = 'dev1'::text) AND (tag_id = 1) AND (tag_id = 1))
          ->  Seq Scan on tag
                Filter: (id = 1)
 (7 rows)
@@ -881,7 +881,7 @@ joins
  Sort
    Sort Key: _hyper_3_116_chunk.value
    ->  Nested Loop
-         Join Filter: (_hyper_3_116_chunk.tag_id = tag.id)
+         Join Filter: (tag.id = _hyper_3_116_chunk.tag_id)
          ->  Seq Scan on _hyper_3_116_chunk
                Filter: (("time" < 'Wed Dec 31 16:00:10 1969 PST'::timestamp with time zone) AND (device_id = 'dev1'::text))
          ->  Seq Scan on tag
@@ -2915,20 +2915,20 @@ device_id constraint should propagate
                                                         QUERY PLAN                                                        
 --------------------------------------------------------------------------------------------------------------------------
  Nested Loop
-   ->  Custom Scan (ChunkAppend) on metrics_timestamptz m1
-         Order: m1."time"
-         ->  Index Scan Backward using _hyper_6_160_chunk_metrics_timestamptz_time_idx on _hyper_6_160_chunk m1_1
+   ->  Custom Scan (ChunkAppend) on metrics_timestamptz_2 m2
+         Order: m2."time"
+         ->  Index Scan Backward using _hyper_7_165_chunk_metrics_timestamptz_2_time_idx on _hyper_7_165_chunk m2_1
                Index Cond: ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone)
-               Filter: (device_id = 1)
-         ->  Index Scan Backward using _hyper_6_161_chunk_metrics_timestamptz_time_idx on _hyper_6_161_chunk m1_2
+               Filter: ((device_id = 1) AND (device_id = 1))
+         ->  Index Scan Backward using _hyper_7_166_chunk_metrics_timestamptz_2_time_idx on _hyper_7_166_chunk m2_2
                Index Cond: ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone)
-               Filter: (device_id = 1)
+               Filter: ((device_id = 1) AND (device_id = 1))
    ->  Append
-         ->  Index Scan using _hyper_7_165_chunk_metrics_timestamptz_2_time_idx on _hyper_7_165_chunk m2_1
-               Index Cond: (("time" = m1."time") AND ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone))
+         ->  Index Scan using _hyper_6_160_chunk_metrics_timestamptz_time_idx on _hyper_6_160_chunk m1_1
+               Index Cond: (("time" = m2."time") AND ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone))
                Filter: (device_id = 1)
-         ->  Index Scan using _hyper_7_166_chunk_metrics_timestamptz_2_time_idx on _hyper_7_166_chunk m2_2
-               Index Cond: (("time" = m1."time") AND ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone))
+         ->  Index Scan using _hyper_6_161_chunk_metrics_timestamptz_time_idx on _hyper_6_161_chunk m1_2
+               Index Cond: (("time" = m2."time") AND ("time" < 'Mon Jan 10 00:00:00 2000 PST'::timestamp with time zone))
                Filter: (device_id = 1)
 (16 rows)
 
@@ -3147,25 +3147,23 @@ INSERT INTO outer_join_2 VALUES(1,'a');
                    QUERY PLAN                    
 -------------------------------------------------
  Nested Loop Left Join
-   Join Filter: (one.id = two.id)
    ->  Seq Scan on _hyper_9_176_chunk one
          Filter: (id = 2)
    ->  Materialize
          ->  Seq Scan on _hyper_10_177_chunk two
                Filter: (id = 2)
-(7 rows)
+(6 rows)
 
 :PREFIX SELECT one.id, two.name FROM outer_join_2 two RIGHT OUTER JOIN outer_join_1 one ON one.id=two.id WHERE one.id=2;
                    QUERY PLAN                    
 -------------------------------------------------
  Nested Loop Left Join
-   Join Filter: (one.id = two.id)
    ->  Seq Scan on _hyper_9_176_chunk one
          Filter: (id = 2)
    ->  Materialize
          ->  Seq Scan on _hyper_10_177_chunk two
                Filter: (id = 2)
-(7 rows)
+(6 rows)
 
 DROP TABLE outer_join_1;
 DROP TABLE outer_join_2;
@@ -3609,7 +3607,7 @@ EXPLAIN (costs off) SELECT * FROM f_t1_2(10);
                Sort Key: j.a
                ->  Nested Loop
                      ->  Seq Scan on t1 j
-                     ->  Unique
+                     ->  Limit
                            ->  Index Scan using t1_b_idx on t1
                                  Index Cond: (b = 10)
                                  Filter: (a = j.a)
@@ -3624,13 +3622,13 @@ EXPLAIN (costs off) SELECT * FROM f_t1_2(10) sc, f_t2(sc.a, 10);
                Sort Key: j.a
                ->  Nested Loop
                      ->  Seq Scan on t1 j
-                     ->  Unique
+                     ->  Limit
                            ->  Index Scan using t1_b_idx on t1
                                  Index Cond: (b = 10)
                                  Filter: (a = j.a)
-   ->  Unique
+   ->  Limit
          ->  Nested Loop
-               ->  Unique
+               ->  Limit
                      ->  Index Scan using t1_b_idx on t1 t1_1
                            Index Cond: (b = 10)
                            Filter: (a = t1.a)
