@@ -9,7 +9,8 @@ Build-Depends:
  architecture-is-little-endian,
  cmake,
  debhelper-compat (= 13),
- postgresql-all (>= 217~),
+ postgresql-all <!nocheck>,
+ postgresql-server-dev-all,
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/timescale/timescaledb

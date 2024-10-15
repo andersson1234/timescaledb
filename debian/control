@@ -9,14 +9,15 @@ Build-Depends:
  architecture-is-little-endian,
  cmake,
  debhelper-compat (= 13),
- postgresql-all (>= 217~),
+ postgresql-all <!nocheck>,
+ postgresql-server-dev-all,
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/timescale/timescaledb
 Vcs-Browser: https://salsa.debian.org/postgresql/timescaledb
 Vcs-Git: https://salsa.debian.org/postgresql/timescaledb.git
 
-Package: postgresql-16-timescaledb
+Package: postgresql-17-timescaledb
 Architecture: any
 Depends:
  ${misc:Depends},
