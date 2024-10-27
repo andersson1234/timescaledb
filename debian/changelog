@@ -1,3 +1,9 @@
+timescaledb (2.17.1+dfsg-1) unstable; urgency=medium
+
+  * New upstream version 2.17.1+dfsg.
+
+ -- Christoph Berg <myon@debian.org>  Sun, 27 Oct 2024 14:07:21 +0100
+
 timescaledb (2.17.0+dfsg-2) unstable; urgency=medium
 
   * Extend histogram-test patch to PG17.
