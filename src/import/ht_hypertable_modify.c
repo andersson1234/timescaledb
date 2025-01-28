@@ -11,6 +11,7 @@
  * the PostgreSQL License.
  */
 #include <postgres.h>
+#include "debug_assert.h"
 #include <catalog/pg_type.h>
 #include <executor/nodeModifyTable.h>
 #include <executor/tuptable.h>
@@ -380,7 +381,8 @@ ExecProcessReturning(ResultRelInfo *resultRelInfo, TupleTableSlot *tupleSlot,
 #if PG15_GE
 
 TupleTableSlot *ExecInsert(ModifyTableContext * context, ResultRelInfo * resultRelInfo,
-			   TupleTableSlot * slot, bool canSetTag);
+						   ChunkDispatchState* cds,
+						   TupleTableSlot * slot, bool canSetTag);
 
 static TupleTableSlot * mergeGetUpdateNewTuple(ResultRelInfo * relinfo, TupleTableSlot * planSlot,
 		    TupleTableSlot * oldSlot, MergeActionState * relaction);
@@ -459,6 +461,12 @@ lmerge_matched:;
 	 * visible to our MVCC snapshot.
 	 */
 
+#if PG17_GE
+	if (oldtuple != NULL)
+		ExecForceStoreHeapTuple(oldtuple, resultRelInfo->ri_oldTupleSlot,
+								false);
+	else
+#endif
 	if (!table_tuple_fetch_row_version(resultRelInfo->ri_RelationDesc,
 					   tupleid,
 					   SnapshotAny,
@@ -742,6 +750,7 @@ lmerge_matched:;
 					 * tuple, for the refetch we do at
 					 * the top.
 					 */
+					Ensure(tupleid != NULL, "matched tupleid during merge cannot be null");
 					ItemPointerCopy(&context->tmfd.ctid, tupleid);
 					goto lmerge_matched;
 
@@ -943,14 +952,15 @@ ht_ExecMergeNotMatched(ModifyTableContext * context, ResultRelInfo * resultRelIn
 												MakeSingleTupleTableSlot(chunktupdesc,
 																		&TTSOpsVirtual));
 				rslot =  ExecInsert(context,
-									cds->rri,
+									resultRelInfo,
+									cds,
 									(chunk_slot ? chunk_slot : newslot),
 									canSetTag);
 				if (chunk_slot)
 					ExecDropSingleTupleTableSlot(chunk_slot);
 			}
 			else
-				rslot = ExecInsert(context, cds->rri, newslot, canSetTag);
+				rslot = ExecInsert(context, resultRelInfo, cds, newslot, canSetTag);
 			mtstate->mt_merge_inserted = 1;
 			break;
 		case CMD_NOTHING:

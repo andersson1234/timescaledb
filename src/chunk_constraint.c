@@ -272,9 +272,9 @@ ts_chunk_constraints_add_from_tuple(ChunkConstraints *ccs, const TupleInfo *ti)
 /*
  * Create a dimensional CHECK constraint for a partitioning dimension.
  */
-static Constraint *
-create_dimension_check_constraint(const Dimension *dim, const DimensionSlice *slice,
-								  const char *name)
+Constraint *
+ts_chunk_constraint_dimensional_create(const Dimension *dim, const DimensionSlice *slice,
+									   const char *name)
 {
 	Constraint *constr = NULL;
 	bool isvarlena;
@@ -330,9 +330,17 @@ create_dimension_check_constraint(const Dimension *dim, const DimensionSlice *sl
 		enddat = ts_internal_to_time_value(slice->fd.range_end, dim->fd.column_type);
 	}
 
-	/* Convert internal format datums to string (output) datums */
+	/*
+	 * Convert internal format datums to string (output) datums.
+	 *
+	 * We are forcing ISO datestyle here to prevent parsing errors with
+	 * certain timezone/datestyle combinations.
+	 */
+	int current_datestyle = DateStyle;
+	DateStyle = USE_ISO_DATES;
 	startdat = OidFunctionCall1(outfuncid, startdat);
 	enddat = OidFunctionCall1(outfuncid, enddat);
+	DateStyle = current_datestyle;
 
 	/* Elide range constraint for +INF or -INF */
 	if (slice->fd.range_start != PG_INT64_MIN)
@@ -481,7 +489,8 @@ ts_chunk_constraints_create(const Hypertable *ht, const Chunk *chunk)
 
 			dim = ts_hyperspace_get_dimension_by_id(ht->space, slice->fd.dimension_id);
 			Assert(dim);
-			constr = create_dimension_check_constraint(dim, slice, NameStr(cc->fd.constraint_name));
+			constr =
+				ts_chunk_constraint_dimensional_create(dim, slice, NameStr(cc->fd.constraint_name));
 
 			/* In some cases, a CHECK constraint is not needed. For instance,
 			 * if the range is -INF to +INF. */
