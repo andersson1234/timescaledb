@@ -1,3 +1,9 @@
+timescaledb (2.18.1+dfsg-1) unstable; urgency=medium
+
+  * New upstream version 2.18.1+dfsg.
+
+ -- Christoph Berg <myon@debian.org>  Mon, 10 Feb 2025 20:48:45 +0100
+
 timescaledb (2.18.0+dfsg-1) unstable; urgency=medium
 
   * New upstream version 2.18.0+dfsg.
