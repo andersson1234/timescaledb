@@ -27,6 +27,7 @@
 #include <commands/trigger.h>
 #include <commands/user.h>
 #include <commands/vacuum.h>
+#include <executor/spi.h>
 #include <miscadmin.h>
 #include <nodes/makefuncs.h>
 #include <nodes/nodes.h>
@@ -1100,7 +1101,7 @@ process_vacuum(ProcessUtilityArgs *args)
 	stmt->rels = list_concat(ctx.chunk_rels, vacuum_rels);
 
 	/* The list of rels to vacuum could be empty if we are only vacuuming a
-	 * distributed hypertable. In that case, we don't want to vacuum locally. */
+	 * tiered hypertable with no local chunks. In that case, we don't want to vacuum locally. */
 	if (list_length(stmt->rels) > 0)
 	{
 		PreventCommandDuringRecovery(is_vacuumcmd ? "VACUUM" : "ANALYZE");
@@ -1165,7 +1166,6 @@ process_truncate(ProcessUtilityArgs *args)
 	/* For all hypertables, we drop the now empty chunks. We also propagate the
 	 * TRUNCATE call to the compressed version of the hypertable, if it exists.
 	 */
-	/* Preprocess and filter out distributed hypertables */
 	foreach (cell, stmt->relations)
 	{
 		RangeVar *rv = lfirst(cell);
@@ -1306,7 +1306,7 @@ process_truncate(ProcessUtilityArgs *args)
 						 * the truncated region. */
 						if (ts_continuous_agg_hypertable_status(ht->fd.id) == HypertableIsRawTable)
 							ts_continuous_agg_invalidate_chunk(ht, chunk);
-						/* Truncate the compressed chunk too, unless it is a hypercore table. */
+						/* Truncate the compressed chunk too, unless the chunk is using TAM. */
 						if (!ts_is_hypercore_am(chunk->amoid) &&
 							chunk->fd.compressed_chunk_id != INVALID_CHUNK_ID)
 						{
@@ -1348,8 +1348,8 @@ process_truncate(ProcessUtilityArgs *args)
 	}
 
 	/* Update relations list just when changed to include only tables
-	 * that hold data. On an access node, distributed hypertables hold
-	 * no data and chunks are foreign tables, so those tables are excluded. */
+	 * that hold data.
+	 */
 	if (list_changed)
 		stmt->relations = relations;
 
@@ -1413,6 +1413,7 @@ process_drop_table_chunk(Hypertable *ht, Oid chunk_relid, void *arg)
 		.objectId = chunk_relid,
 	};
 
+	ts_compression_settings_delete(chunk_relid);
 	performDeletion(&objaddr, stmt->behavior, 0);
 }
 
@@ -1842,8 +1843,6 @@ process_grant_and_revoke(ProcessUtilityArgs *args)
 
 				ts_cache_release(hcache);
 
-				/* Execute command right away, to check any permission errors before propagating
-				 * it to the distributed DDL */
 				result = DDL_DONE;
 				if (stmt->objects != NIL)
 					prev_ProcessUtility(args);
@@ -2000,7 +1999,7 @@ process_drop_start(ProcessUtilityArgs *args)
 			process_drop_hypertable(args, stmt);
 			TS_FALLTHROUGH;
 		case OBJECT_FOREIGN_TABLE:
-			/* Chunks can be either normal tables, or foreign tables in the case of a distributed
+			/* Chunks can be either normal tables, or foreign tables in the case of a tiered
 			 * hypertable */
 			process_drop_chunk(args, stmt);
 			break;
@@ -2089,7 +2088,6 @@ process_reindex(ProcessUtilityArgs *args)
 					ereport(ERROR,
 							(errmsg("concurrent index creation on hypertables is not supported")));
 
-				/* Do not process remote chunks in case of distributed hypertable */
 				if (foreach_chunk(ht, reindex_chunk, args) >= 0)
 					result = DDL_DONE;
 
@@ -2247,7 +2245,9 @@ process_rename_column(ProcessUtilityArgs *args, Cache *hcache, Oid relid, Rename
 	 * */
 	if (ht)
 	{
-		ts_compression_settings_rename_column_hypertable(ht, stmt->subname, stmt->newname);
+		ts_compression_settings_rename_column_cascade(ht->main_table_relid,
+													  stmt->subname,
+													  stmt->newname);
 		add_hypertable_to_process_args(args, ht);
 		dim = ts_hyperspace_get_mutable_dimension_by_name(ht->space,
 														  DIMENSION_TYPE_ANY,
@@ -2517,6 +2517,102 @@ typedef struct ChunkConstraintInfo
 	Oid hypertable_constraint_oid;
 } ChunkConstraintInfo;
 
+/*
+ * Unique constraints are validated by postgres during creation
+ * but the postgres process does not cover data present in compressed
+ * chunks or data split between compressed and uncompressed chunks.
+ * When adding unique constraints to chunks with compressed data we
+ * have to check for constraint violation ourself.
+ */
+static void
+validate_index_constraints(Chunk *chunk, const IndexStmt *stmt)
+{
+	if ((stmt->primary || stmt->unique) && ts_chunk_is_compressed(chunk) &&
+		!ts_is_hypercore_am(chunk->amoid))
+	{
+		StringInfoData command;
+		Oid nspcid = get_rel_namespace(chunk->table_id);
+		ListCell *lc;
+
+		initStringInfo(&command);
+		appendStringInfo(&command,
+						 "SELECT EXISTS(SELECT FROM %s.%s",
+						 quote_identifier(get_namespace_name(nspcid)),
+						 quote_identifier(get_rel_name(chunk->table_id)));
+
+#if PG15_GE
+		/*
+		 * Before PG15 NULLs were always considered distinct, with
+		 * PG15 the behaviour became configurable.
+		 */
+		if (!stmt->nulls_not_distinct)
+		{
+#endif
+			int i = 0;
+			appendStringInfo(&command, " WHERE ");
+			foreach (lc, stmt->indexParams)
+			{
+				i++;
+				IndexElem *elem = lfirst_node(IndexElem, lc);
+				appendStringInfo(&command, "%s IS NOT NULL", quote_identifier(elem->name));
+				if (i < list_length(stmt->indexParams))
+					appendStringInfo(&command, " AND ");
+			}
+			Assert(i > 0);
+#if PG15_GE
+		}
+#endif
+
+		appendStringInfo(&command, " GROUP BY ");
+		int j = 0;
+		foreach (lc, stmt->indexParams)
+		{
+			j++;
+			IndexElem *elem = lfirst_node(IndexElem, lc);
+			appendStringInfo(&command, "%s", quote_identifier(elem->name));
+			if (j < list_length(stmt->indexParams))
+				appendStringInfo(&command, ",");
+		}
+		Assert(j > 0);
+
+		appendStringInfo(&command, " HAVING count(*) > 1");
+
+		appendStringInfo(&command, ")");
+
+		if (SPI_connect() != SPI_OK_CONNECT)
+			elog(ERROR, "could not connect to SPI");
+
+		/* Lock down search_path */
+		int save_nestlevel = NewGUCNestLevel();
+		RestrictSearchPath();
+
+		int res = SPI_execute(command.data, true /* read_only */, 0 /*count*/);
+
+		if (res < 0)
+			ereport(ERROR,
+					(errcode(ERRCODE_INTERNAL_ERROR),
+					 (errmsg("could not verify unique constraint on \"%s\"",
+							 get_rel_name(chunk->table_id)))));
+
+		bool isnull;
+		Datum has_conflicts =
+			SPI_getbinval(SPI_tuptable->vals[0], SPI_tuptable->tupdesc, 1, &isnull);
+		Assert(!isnull);
+
+		if (isnull || DatumGetBool(has_conflicts))
+			ereport(ERROR,
+					(errcode(ERRCODE_UNIQUE_VIOLATION),
+					 (errmsg("duplicate key value violates unique constraint"))));
+
+		/* Restore search_path */
+		AtEOXact_GUC(false, save_nestlevel);
+
+		res = SPI_finish();
+		if (res != SPI_OK_FINISH)
+			elog(ERROR, "SPI_finish failed: %s", SPI_result_code_string(res));
+	}
+}
+
 static void
 process_add_constraint_chunk(Hypertable *ht, Oid chunk_relid, void *arg)
 {
@@ -2526,19 +2622,34 @@ process_add_constraint_chunk(Hypertable *ht, Oid chunk_relid, void *arg)
 	switch (info->cmd->subtype)
 	{
 		case AT_AddIndex:
+			if (ts_chunk_is_compressed(chunk) && !ts_is_hypercore_am(chunk->amoid))
+				validate_index_constraints(chunk, castNode(IndexStmt, info->cmd->def));
+
+			break;
 		case AT_AddConstraint:
 #if PG16_LT
 		case AT_AddConstraintRecurse:
 #endif
-			if (ts_chunk_is_compressed(chunk) && !ts_is_hypercore_am(chunk->amoid))
-				ereport(ERROR,
-						(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-						 errmsg("operation not supported on hypertables that have compressed "
-								"data"),
-						 errhint("Decompress the data before retrying the operation.")));
+		{
+			Constraint *con = castNode(Constraint, info->cmd->def);
+			switch (con->contype)
+			{
+				case CONSTR_UNIQUE:
+				case CONSTR_PRIMARY:
+					break;
+				default:
+					if (ts_chunk_is_compressed(chunk) && !ts_is_hypercore_am(chunk->amoid))
+						ereport(ERROR,
+								(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+								 errmsg(
+									 "operation not supported on hypertables that have compressed "
+									 "data"),
+								 errhint("Decompress the data before retrying the operation.")));
+			}
 			break;
 			/* Other AT commands might not be allowed on compressed chunks, but
 			 * they are checked at hypertable level in that case */
+		}
 		default:
 			break;
 	}
@@ -2574,10 +2685,6 @@ process_altertable_validate_constraint_end(Hypertable *ht, AlterTableCmd *cmd)
 
 /*
  * Validate that SET NOT NULL is ok for this chunk.
- *
- * Throws an error if SET NOT NULL on this chunk is not allowed, right now,
- * SET NOT NULL is allowed on chunks that are either a fully decompressed, or
- * are using the Hypercore table access method.
  */
 static void
 validate_set_not_null(Hypertable *ht, Oid chunk_relid, void *arg)
@@ -2585,46 +2692,94 @@ validate_set_not_null(Hypertable *ht, Oid chunk_relid, void *arg)
 	Chunk *chunk = ts_chunk_get_by_relid(chunk_relid, true);
 	if (ts_chunk_is_compressed(chunk) && !ts_is_hypercore_am(chunk->amoid))
 	{
-		ereport(ERROR,
-				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-				 errmsg("operation not supported on compressed chunks not using the "
-						"\"hypercore\" table access method"),
-				 errdetail("Chunk %s.%s is using the heap table access method and has compressed "
-						   "data.",
-						   NameStr(chunk->fd.schema_name),
-						   NameStr(chunk->fd.table_name)),
-				 errhint("Either decompress all chunks of the hypertable or use \"ALTER TABLE "
-						 "%s.%s SET ACCESS METHOD hypercore\" on all chunks to change access "
-						 "method.",
-						 NameStr(chunk->fd.schema_name),
-						 NameStr(chunk->fd.table_name))));
+		StringInfoData command;
+		AlterTableCmd *cmd = (AlterTableCmd *) arg;
+		const CompressionSettings *settings = ts_compression_settings_get(chunk->table_id);
+		Oid nspcid = get_rel_namespace(settings->fd.compress_relid);
+
+		initStringInfo(&command);
+		appendStringInfo(&command,
+						 "SELECT EXISTS(SELECT FROM %s.%s WHERE ",
+						 quote_identifier(get_namespace_name(nspcid)),
+						 quote_identifier(get_rel_name(settings->fd.compress_relid)));
+
+		if (ts_array_is_member(settings->fd.segmentby, cmd->name))
+		{
+			/* For segmentby we can check directly whether NULLS are present */
+			appendStringInfo(&command, "%s IS NULL", quote_identifier(cmd->name));
+		}
+		else
+		{
+			/* For other columns we need to check whether we have a DEFAULT in which
+			 * case NULL as column value would be fine.
+			 * */
+			HeapTuple atttuple = SearchSysCacheAttName(ht->main_table_relid, cmd->name);
+			Form_pg_attribute attform = ((Form_pg_attribute) GETSTRUCT(atttuple));
+
+			if (attform->atthasdef)
+				appendStringInfo(&command,
+								 "%s IS NOT NULL AND "
+								 "_timescaledb_functions.compressed_data_has_nulls(%s)",
+								 quote_identifier(cmd->name),
+								 quote_identifier(cmd->name));
+			else
+				appendStringInfo(&command,
+								 "%s IS NULL OR "
+								 "_timescaledb_functions.compressed_data_has_nulls(%s)",
+								 quote_identifier(cmd->name),
+								 quote_identifier(cmd->name));
+		}
+		appendStringInfo(&command, ")");
+
+		if (SPI_connect() != SPI_OK_CONNECT)
+			elog(ERROR, "could not connect to SPI");
+
+		int res = SPI_execute(command.data, true /* read_only */, 0 /*count*/);
+
+		if (res < 0)
+			ereport(ERROR,
+					(errcode(ERRCODE_INTERNAL_ERROR),
+					 (errmsg("could not verify presence of NULL values on \"%s\"",
+							 get_rel_name(chunk_relid)))));
+
+		bool isnull;
+		Datum has_nulls = SPI_getbinval(SPI_tuptable->vals[0], SPI_tuptable->tupdesc, 1, &isnull);
+
+		if (isnull || DatumGetBool(has_nulls))
+			ereport(ERROR,
+					(errcode(ERRCODE_NOT_NULL_VIOLATION),
+					 (errmsg("column \"%s\" of relation \"%s\" contains null values",
+							 cmd->name,
+							 get_rel_name(chunk_relid)))));
+
+		res = SPI_finish();
+		if (res != SPI_OK_FINISH)
+			elog(ERROR, "SPI_finish failed: %s", SPI_result_code_string(res));
 	}
 }
 
 /*
- * This function checks that we are not dropping NOT NULL from bad columns and
- * that all chunks support the modification.
+ * This function checks that we are not dropping NOT NULL from partitioning columns and
+ * that no NULL data is present when adding NOT NULL constraint.
  */
 static void
-process_altertable_alter_not_null_start(Hypertable *ht, AlterTableCmd *cmd)
+process_altertable_alter_not_null(Hypertable *ht, AlterTableCmd *cmd)
 {
-	int i;
-
 	if (cmd->subtype == AT_SetNotNull)
 		foreach_chunk(ht, validate_set_not_null, cmd);
 
-	if (cmd->subtype != AT_DropNotNull)
-		return;
-
-	for (i = 0; i < ht->space->num_dimensions; i++)
+	if (cmd->subtype == AT_DropNotNull)
 	{
-		Dimension *dim = &ht->space->dimensions[i];
+		for (int i = 0; i < ht->space->num_dimensions; i++)
+		{
+			Dimension *dim = &ht->space->dimensions[i];
 
-		if (IS_OPEN_DIMENSION(dim) &&
-			strncmp(NameStr(dim->fd.column_name), cmd->name, NAMEDATALEN) == 0)
-			ereport(ERROR,
-					(errcode(ERRCODE_TS_OPERATION_NOT_SUPPORTED),
-					 errmsg("cannot drop not-null constraint from a time-partitioned column")));
+			if (IS_OPEN_DIMENSION(dim) &&
+				strncmp(NameStr(dim->fd.column_name), cmd->name, NAMEDATALEN) == 0)
+				ereport(ERROR,
+						(errcode(ERRCODE_TS_OPERATION_NOT_SUPPORTED),
+						 errmsg("cannot drop not-null constraint from a time-partitioned column")));
+		}
 	}
 }
 
@@ -2782,22 +2937,6 @@ typedef struct CreateIndexInfo
 	MemoryContext mctx;
 } CreateIndexInfo;
 
-static inline void
-raise_error_if_creating_index_on_compressed(const Chunk *chunk, const IndexStmt *stmt)
-{
-	if (ts_chunk_is_compressed(chunk) && !ts_is_hypercore_am(chunk->amoid))
-	{
-		/* unique indexes are not allowed on compressed hypertables*/
-		if (stmt->unique || stmt->primary || stmt->isconstraint)
-		{
-			ereport(ERROR,
-					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-					 errmsg("operation not supported on hypertables that have compression "
-							"enabled")));
-		}
-	}
-}
-
 /*
  * Create index on a chunk.
  *
@@ -2820,7 +2959,7 @@ process_index_chunk(Hypertable *ht, Oid chunk_relid, void *arg)
 		return;
 	}
 
-	raise_error_if_creating_index_on_compressed(chunk, info->stmt);
+	validate_index_constraints(chunk, info->stmt);
 
 	chunk_rel = table_open(chunk_relid, ShareLock);
 	hypertable_index_rel = index_open(info->obj.objectId, AccessShareLock);
@@ -2948,7 +3087,7 @@ process_index_chunk_multitransaction(int32 hypertable_id, Oid chunk_relid, void 
 		ereport(NOTICE, (errmsg("skipping index creation for tiered data")));
 	}
 
-	raise_error_if_creating_index_on_compressed(chunk, info->stmt);
+	validate_index_constraints(chunk, info->stmt);
 
 	table_close(chunk_rel, NoLock);
 
@@ -3791,7 +3930,7 @@ process_set_access_method(AlterTableCmd *cmd, ProcessUtilityArgs *args)
 	Oid relid = AlterTableLookupRelation(stmt, NoLock);
 	Cache *hcache;
 	Hypertable *ht = ts_hypertable_cache_get_cache_and_entry(relid, CACHE_FLAG_MISSING_OK, &hcache);
-	if (ht && (strcmp(cmd->name, TS_HYPERCORE_TAM_NAME) == 0))
+	if (ht && cmd->name && (strcmp(cmd->name, TS_HYPERCORE_TAM_NAME) == 0))
 	{
 		/* For hypertables, we automatically add command to set the
 		 * compression flag if we are setting the access method to be a
@@ -3853,8 +3992,8 @@ process_altertable_start_table(ProcessUtilityArgs *args)
 			break;
 			case AT_SetNotNull:
 			case AT_DropNotNull:
-				if (ht != NULL)
-					process_altertable_alter_not_null_start(ht, cmd);
+				if (ht)
+					process_altertable_alter_not_null(ht, cmd);
 				break;
 			case AT_AddColumn:
 #if PG16_LT
@@ -4246,9 +4385,6 @@ process_altertable_end_subcmd(Hypertable *ht, Node *parsetree, ObjectAddress *ob
 		case AT_ResetOptions:
 		case AT_ReAddStatistics:
 		case AT_SetCompression:
-			/* Avoid running this command for distributed hypertable chunks
-			 * since PostgreSQL currently does not allow to alter
-			 * storage options for a foreign table. */
 			foreach_chunk(ht, process_altertable_chunk, cmd);
 			break;
 		case AT_SetTableSpace:
@@ -4960,9 +5096,22 @@ process_drop_table(EventTriggerDropObject *obj)
 	EventTriggerDropRelation *table = (EventTriggerDropRelation *) obj;
 
 	Assert(obj->type == EVENT_TRIGGER_DROP_TABLE || obj->type == EVENT_TRIGGER_DROP_FOREIGN_TABLE);
+	ts_chunk_delete_by_relid_and_relname(table->relid,
+										 table->schema,
+										 table->name,
+										 DROP_RESTRICT,
+										 false);
 	ts_hypertable_delete_by_name(table->schema, table->name);
-	ts_chunk_delete_by_name(table->schema, table->name, DROP_RESTRICT);
-	ts_compression_settings_delete(table->relid);
+	/*
+	 * Normally, compression settings are cleaned up when deleting the
+	 * hypertable or chunk. However, in some cases, e.g., when a hypertable
+	 * delete cascades to chunks, the chunk relids cannot be resolved from the
+	 * schema and name because the chunk relations are already dropped by
+	 * PostgreSQL when the "drop eventtrigger" is called. Therefore, also try
+	 * to delete compression settings here since the eventtrigger gives us the
+	 * relid of dropped objects.
+	 */
+	ts_compression_settings_delete_any(table->relid);
 }
 
 static void

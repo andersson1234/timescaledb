@@ -158,12 +158,27 @@ jobs:
 
     - name: Build TimescaleDB
       run: |
+        # Show the actual architecture this CI runner has
+        "$CC" -march=native -E -v - </dev/null 2>&1 | grep cc1
+
         ./bootstrap -DCMAKE_BUILD_TYPE="${{ matrix.build_type }}" \
           -DPG_SOURCE_DIR=~/$PG_SRC_DIR -DPG_PATH=~/$PG_INSTALL_DIR \
           ${{ matrix.tsdb_build_args }} -DCODECOVERAGE=${{ matrix.coverage }} \
           -DTEST_PG_LOG_DIRECTORY="$(readlink -f .)"
         make -j $(nproc) -C build
         make -C build install
+
+    - name: Upload CMake Logs
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: CMake Logs ${{ matrix.os }} ${{ matrix.name }} ${{ matrix.pg }}
+        path: |
+            build/CMakeCache.txt
+            build/CMakeFiles/CMakeConfigureLog.yaml
+            build/CMakeFiles/CMakeError.log
+            build/CMakeFiles/CMakeOutput.log
+            build/compile_commands.json
 
     - name: Check exported symbols
       run: ./build/scripts/export_prefix_check.sh
