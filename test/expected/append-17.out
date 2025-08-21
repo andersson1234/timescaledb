@@ -1993,12 +1993,12 @@ LEFT JOIN i2661 ht ON
          ->  Result (actual rows=7201 loops=1)
                ->  Custom Scan (ChunkAppend) on i2661 ht (actual rows=7201 loops=1)
                      Chunks excluded during startup: 0
-                     ->  Seq Scan on _hyper_7_31_chunk ht_1 (actual rows=1200 loops=1)
-                           Filter: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
-                     ->  Seq Scan on _hyper_7_32_chunk ht_2 (actual rows=5040 loops=1)
-                           Filter: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
-                     ->  Seq Scan on _hyper_7_33_chunk ht_3 (actual rows=961 loops=1)
-                           Filter: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
+                     ->  Index Scan using _hyper_7_31_chunk_i2661_timestamp_idx on _hyper_7_31_chunk ht_1 (actual rows=1200 loops=1)
+                           Index Cond: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
+                     ->  Index Scan using _hyper_7_32_chunk_i2661_timestamp_idx on _hyper_7_32_chunk ht_2 (actual rows=5040 loops=1)
+                           Index Cond: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
+                     ->  Index Scan using _hyper_7_33_chunk_i2661_timestamp_idx on _hyper_7_33_chunk ht_3 (actual rows=961 loops=1)
+                           Index Cond: ("timestamp" > 'Mon Dec 30 00:00:00 2019'::timestamp without time zone)
 (20 rows)
 
 -- #3030 test chunkappend keeps pathkeys when subpath is append
@@ -2156,6 +2156,44 @@ WHERE a.attr @> ANY((SELECT array_agg(attr) FROM join_test_plain WHERE temp > 10
   timescaledb.enable_chunk_append  | on
  (2 rows)
  
+@@ -359165,30 +359165,30 @@
+  Wed Jan 01 00:10:00 2020 | Tue Dec 31 16:10:00 2019 PST
+  Wed Jan 01 00:10:00 2020 | Tue Dec 31 16:12:00 2019 PST
+  Wed Jan 01 00:10:00 2020 | Tue Dec 31 16:14:00 2019 PST
+- Wed Jan 01 00:15:00 2020 | Tue Dec 31 16:16:00 2019 PST
+  Wed Jan 01 00:15:00 2020 | Tue Dec 31 16:18:00 2019 PST
+- Wed Jan 01 00:20:00 2020 | Tue Dec 31 16:20:00 2019 PST
++ Wed Jan 01 00:15:00 2020 | Tue Dec 31 16:16:00 2019 PST
+  Wed Jan 01 00:20:00 2020 | Tue Dec 31 16:22:00 2019 PST
++ Wed Jan 01 00:20:00 2020 | Tue Dec 31 16:20:00 2019 PST
+  Wed Jan 01 00:20:00 2020 | Tue Dec 31 16:24:00 2019 PST
+- Wed Jan 01 00:25:00 2020 | Tue Dec 31 16:26:00 2019 PST
+  Wed Jan 01 00:25:00 2020 | Tue Dec 31 16:28:00 2019 PST
+- Wed Jan 01 00:30:00 2020 | Tue Dec 31 16:30:00 2019 PST
++ Wed Jan 01 00:25:00 2020 | Tue Dec 31 16:26:00 2019 PST
+  Wed Jan 01 00:30:00 2020 | Tue Dec 31 16:32:00 2019 PST
++ Wed Jan 01 00:30:00 2020 | Tue Dec 31 16:30:00 2019 PST
+  Wed Jan 01 00:30:00 2020 | Tue Dec 31 16:34:00 2019 PST
+  Wed Jan 01 00:35:00 2020 | Tue Dec 31 16:36:00 2019 PST
+  Wed Jan 01 00:35:00 2020 | Tue Dec 31 16:38:00 2019 PST
+- Wed Jan 01 00:40:00 2020 | Tue Dec 31 16:40:00 2019 PST
+  Wed Jan 01 00:40:00 2020 | Tue Dec 31 16:42:00 2019 PST
++ Wed Jan 01 00:40:00 2020 | Tue Dec 31 16:40:00 2019 PST
+  Wed Jan 01 00:40:00 2020 | Tue Dec 31 16:44:00 2019 PST
+  Wed Jan 01 00:45:00 2020 | Tue Dec 31 16:46:00 2019 PST
+  Wed Jan 01 00:45:00 2020 | Tue Dec 31 16:48:00 2019 PST
+- Wed Jan 01 00:50:00 2020 | Tue Dec 31 16:50:00 2019 PST
+  Wed Jan 01 00:50:00 2020 | Tue Dec 31 16:52:00 2019 PST
++ Wed Jan 01 00:50:00 2020 | Tue Dec 31 16:50:00 2019 PST
+  Wed Jan 01 00:50:00 2020 | Tue Dec 31 16:54:00 2019 PST
+  Wed Jan 01 00:55:00 2020 | Tue Dec 31 16:56:00 2019 PST
+  Wed Jan 01 00:55:00 2020 | Tue Dec 31 16:58:00 2019 PST
+- Wed Jan 01 01:00:00 2020 | Tue Dec 31 17:00:00 2019 PST
+  Wed Jan 01 01:00:00 2020 | Tue Dec 31 17:02:00 2019 PST
++ Wed Jan 01 01:00:00 2020 | Tue Dec 31 17:00:00 2019 PST
+  Wed Jan 01 01:00:00 2020 | Tue Dec 31 17:04:00 2019 PST
+ (33 rows)
+ 
 --- Unoptimized results
 +++ Optimized results
 @@ -1,7 +1,7 @@
@@ -2168,3 +2206,41 @@ WHERE a.attr @> ANY((SELECT array_agg(attr) FROM join_test_plain WHERE temp > 10
  (2 rows)
  
   time | temp | colorid | attr 
+@@ -359165,30 +359165,30 @@
+  Wed Jan 01 00:10:00 2020 | Tue Dec 31 16:10:00 2019 PST
+  Wed Jan 01 00:10:00 2020 | Tue Dec 31 16:12:00 2019 PST
+  Wed Jan 01 00:10:00 2020 | Tue Dec 31 16:14:00 2019 PST
+- Wed Jan 01 00:15:00 2020 | Tue Dec 31 16:16:00 2019 PST
+  Wed Jan 01 00:15:00 2020 | Tue Dec 31 16:18:00 2019 PST
+- Wed Jan 01 00:20:00 2020 | Tue Dec 31 16:20:00 2019 PST
++ Wed Jan 01 00:15:00 2020 | Tue Dec 31 16:16:00 2019 PST
+  Wed Jan 01 00:20:00 2020 | Tue Dec 31 16:22:00 2019 PST
++ Wed Jan 01 00:20:00 2020 | Tue Dec 31 16:20:00 2019 PST
+  Wed Jan 01 00:20:00 2020 | Tue Dec 31 16:24:00 2019 PST
+- Wed Jan 01 00:25:00 2020 | Tue Dec 31 16:26:00 2019 PST
+  Wed Jan 01 00:25:00 2020 | Tue Dec 31 16:28:00 2019 PST
+- Wed Jan 01 00:30:00 2020 | Tue Dec 31 16:30:00 2019 PST
++ Wed Jan 01 00:25:00 2020 | Tue Dec 31 16:26:00 2019 PST
+  Wed Jan 01 00:30:00 2020 | Tue Dec 31 16:32:00 2019 PST
++ Wed Jan 01 00:30:00 2020 | Tue Dec 31 16:30:00 2019 PST
+  Wed Jan 01 00:30:00 2020 | Tue Dec 31 16:34:00 2019 PST
+  Wed Jan 01 00:35:00 2020 | Tue Dec 31 16:36:00 2019 PST
+  Wed Jan 01 00:35:00 2020 | Tue Dec 31 16:38:00 2019 PST
+- Wed Jan 01 00:40:00 2020 | Tue Dec 31 16:40:00 2019 PST
+  Wed Jan 01 00:40:00 2020 | Tue Dec 31 16:42:00 2019 PST
++ Wed Jan 01 00:40:00 2020 | Tue Dec 31 16:40:00 2019 PST
+  Wed Jan 01 00:40:00 2020 | Tue Dec 31 16:44:00 2019 PST
+  Wed Jan 01 00:45:00 2020 | Tue Dec 31 16:46:00 2019 PST
+  Wed Jan 01 00:45:00 2020 | Tue Dec 31 16:48:00 2019 PST
+- Wed Jan 01 00:50:00 2020 | Tue Dec 31 16:50:00 2019 PST
+  Wed Jan 01 00:50:00 2020 | Tue Dec 31 16:52:00 2019 PST
++ Wed Jan 01 00:50:00 2020 | Tue Dec 31 16:50:00 2019 PST
+  Wed Jan 01 00:50:00 2020 | Tue Dec 31 16:54:00 2019 PST
+  Wed Jan 01 00:55:00 2020 | Tue Dec 31 16:56:00 2019 PST
+  Wed Jan 01 00:55:00 2020 | Tue Dec 31 16:58:00 2019 PST
+- Wed Jan 01 01:00:00 2020 | Tue Dec 31 17:00:00 2019 PST
+  Wed Jan 01 01:00:00 2020 | Tue Dec 31 17:02:00 2019 PST
++ Wed Jan 01 01:00:00 2020 | Tue Dec 31 17:00:00 2019 PST
+  Wed Jan 01 01:00:00 2020 | Tue Dec 31 17:04:00 2019 PST
+ (33 rows)
+ 
